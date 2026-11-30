@@ -1,3 +1,4 @@
+<!-- CTA_EMPLEADOS_SEMANAS_ENTRE_ANOS_V13_7_2026-11-30 -->
 <!-- CTA_EMPLEADOS_IMPORT_TRYP_SELECTOR_MESES_SCROLL_V13_5_2026-10-08 -->
 <!-- CTA_LOGIN_ACTIVO_MEDIA_VACACIONES_8H_FINAL_2026-07-28 -->
 <!-- CTA_MEDIA_VACACIONES_DISFRUTADAS_REALES_PENDIENTES_8H_2026-07-28 -->
@@ -159,7 +160,7 @@
 </script>
 <script id="cta-build-guard">
 (function(){
-  var BUILD="20261008-login-v13-6-tryp-seguro";
+  var BUILD="20261130-login-v13-7-semanas-anuales";
   try{
     var u=new URL(location.href);
     if((location.protocol==="https:"||location.protocol==="http:") &&
@@ -7600,7 +7601,18 @@ function mcRenderWeeks(){
   if(!wl)return;
   var raw;try{raw=CTAStorage.getItem('cta_ed_'+_mcYear);}catch(e){raw=null;}
   var ue;try{ue=raw?JSON.parse(raw):{};}catch(e){ue={};}
-  var DAYS_IN=['31','28','31','30','31','30','31','31','30','31','30','31'];
+  // Cada año tiene su propio calendario (cta_ed_YYYY). Las semanas que
+  // cruzan diciembre/enero deben consultar el año real de cada día.
+  var weeksByYear={};
+  weeksByYear[_mcYear]=ue;
+  function getCalendarYear(year){
+    if(!Object.prototype.hasOwnProperty.call(weeksByYear,year)){
+      var saved=null;
+      try{saved=CTAStorage.getItem('cta_ed_'+year);}catch(e){saved=null;}
+      try{weeksByYear[year]=saved?JSON.parse(saved):{};}catch(e){weeksByYear[year]={};}
+    }
+    return weeksByYear[year];
+  }
   // Build flat array of days in month with their data
   var daysInMonth=new Date(_mcYear,_mcMonth+1,0).getDate();
   var mData=(ue&&ue[_MC_MONTHS[_mcMonth]])||{};
@@ -7616,7 +7628,8 @@ function mcRenderWeeks(){
   // Include days from prev month for the first partial week
   for(var i=0;i<startDow;i++){
     var prevDay=new Date(_mcYear,_mcMonth,1-startDow+i);
-    var prevMData=(ue&&ue[_MC_MONTHS[prevDay.getMonth()]])||{};
+    var prevYearData=getCalendarYear(prevDay.getFullYear());
+    var prevMData=(prevYearData&&prevYearData[_MC_MONTHS[prevDay.getMonth()]])||{};
     var pDay=prevMData[prevDay.getDate()]||{tipo:'libre'};
     var pMins=_mcMin(pDay.e1,pDay.s1)+_mcMin(pDay.e2,pDay.s2);
     var pEff=pMins>0?pMins:(pDay.total?Math.round(pDay.total*60):0);
@@ -7644,7 +7657,8 @@ function mcRenderWeeks(){
       // Fill rest of last week with days from next month
       var nextMonthIdx=_mcMonth===11?0:_mcMonth+1;
       var nextYear=_mcMonth===11?_mcYear+1:_mcYear;
-      var nextMData=(ue&&ue[_MC_MONTHS[nextMonthIdx]])||{};
+      var nextYearData=getCalendarYear(nextYear);
+      var nextMData=(nextYearData&&nextYearData[_MC_MONTHS[nextMonthIdx]])||{};
       for(var nd=1;dow<6;dow++,nd++){
         var nDate=new Date(nextYear,nextMonthIdx,nd);
         var nDayObj=nextMData[nd]||{tipo:'libre'};
@@ -7665,6 +7679,11 @@ function mcRenderWeeks(){
   weeks.forEach(function(w,i){
     var startLbl=w.start.getDate()+' '+MNAMES_SHORT[w.start.getMonth()];
     var endLbl=w.end.getDate()+' '+MNAMES_SHORT[w.end.getMonth()];
+    // Aclarar el año al visualizar una semana de diciembre a enero.
+    if(w.start.getFullYear()!==w.end.getFullYear()){
+      startLbl+=' '+w.start.getFullYear();
+      endLbl+=' '+w.end.getFullYear();
+    }
     var range=startLbl+(startLbl!==endLbl?' – '+endLbl:'');
     // Count tipos
     var tipos={};
