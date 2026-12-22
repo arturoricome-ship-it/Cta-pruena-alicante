@@ -160,7 +160,7 @@
 </script>
 <script id="cta-build-guard">
 (function(){
-  var BUILD="20261222-login-v13-7-filtro-pax";
+  var BUILD="20261222-test-convenio-v1";
   try{
     var u=new URL(location.href);
     if((location.protocol==="https:"||location.protocol==="http:") &&
@@ -1994,6 +1994,11 @@ body[data-panel="afiliate"] #panel-afiliate{
   }
 </style>
 
+<style id="cta-cv-css">
+.cta-cv-open{display:flex;width:calc(100% - 24px);margin:12px auto;align-items:center;text-align:left;gap:12px;background:linear-gradient(120deg,rgba(200,168,75,.16),rgba(99,102,241,.08));border:1px solid rgba(200,168,75,.4);border-radius:16px;padding:14px;color:var(--text,#eee);font-family:inherit;cursor:pointer}.cta-cv-open strong{font-size:16px;display:block;color:var(--gold,#dbc176)}.cta-cv-open small{display:block;color:var(--gray,#aab1bf);font-size:12px;margin-top:3px;line-height:1.35}.cta-cv-badge{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:14px;background:rgba(200,168,75,.17);color:#e3c36c;font-size:23px}.cta-cv-arrow{margin-left:auto;font-size:26px;color:var(--gold,#d7b967)}
+#cta-cv-dialog{width:min(670px,calc(100vw - 20px));max-width:none;max-height:92dvh;background:var(--bg,#111827);color:var(--text,#eff1f7);border:1px solid rgba(200,168,75,.35);border-radius:20px;padding:0;box-shadow:0 12px 60px #0009;overflow:auto;box-sizing:border-box;font-family:inherit;overscroll-behavior:contain}
+#cta-cv-dialog::backdrop{background:rgba(0,0,0,.68)}#cta-cv-dialog .cta-cv-top{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:17px 18px;background:var(--bg,#111827);border-bottom:1px solid rgba(148,163,184,.23)}#cta-cv-dialog h2{margin:0;font-size:21px;color:var(--gold,#e5ce84)}#cta-cv-dialog .cta-cv-wrap{padding:16px;display:grid;gap:13px}#cta-cv-dialog p{line-height:1.5;margin:6px 0;font-size:14px}#cta-cv-dialog .cta-cv-mini{font-size:12px;line-height:1.45;color:var(--gray,#aeb8cb)}#cta-cv-dialog .cta-cv-label{display:block;font-weight:700;font-size:12px;margin:6px 0;color:var(--gray,#b0b9cb)}#cta-cv-dialog select,#cta-cv-dialog textarea{display:block;width:100%;box-sizing:border-box;border-radius:12px;padding:12px;border:1px solid rgba(148,163,184,.35);background:#121c2f;color:#f8fafc;font:inherit;font-size:15px;outline-offset:3px}#cta-cv-dialog textarea{resize:vertical;min-height:84px}#cta-cv-dialog button{font:inherit;cursor:pointer}#cta-cv-close{border:1px solid #71809666;border-radius:50%;width:35px;height:35px;background:#1f293777;color:inherit;font-size:22px!important}#cta-cv-submit{width:100%;border:0;border-radius:12px;padding:13px;color:#151c28;background:#d3b46b;font-weight:800!important;margin-top:9px}#cta-cv-examples{display:flex;gap:6px;flex-wrap:wrap}#cta-cv-examples button{padding:8px 11px;background:rgba(148,163,184,.10);border:1px solid rgba(148,163,184,.27);color:inherit;border-radius:999px;font-size:12px!important}#cta-cv-results{display:grid;gap:9px}.cta-cv-answer,.cta-cv-card{border:1px solid rgba(148,163,184,.20);border-radius:13px;padding:13px;background:rgba(148,163,184,.06)}.cta-cv-answer{border-color:rgba(200,168,75,.32);background:rgba(200,168,75,.08);font-size:14px;line-height:1.5}.cta-cv-answer h3,.cta-cv-heading{margin:0 0 7px;font-size:15px;color:var(--gold,#e5cf93)}.cta-cv-kicker{font-size:11px;color:#a6c8f3;margin-bottom:5px;font-weight:700}.cta-cv-card strong{font-size:14px}.cta-cv-warn{color:#efc37a;font-size:12px!important}.cta-cv-link{display:inline-block;color:#91c8ff;font-size:13px;text-decoration:underline;overflow-wrap:anywhere}.cta-cv-source{padding:9px 0;border-bottom:1px solid rgba(148,163,184,.16)}#cta-cv-dialog details{border:1px solid rgba(148,163,184,.2);padding:11px;border-radius:12px}#cta-cv-dialog summary{cursor:pointer;font-size:13px;font-weight:700}#cta-cv-dialog .cta-cv-foot{border-top:1px solid rgba(148,163,184,.2);padding-top:10px}#cta-cv-dialog [hidden]{display:none!important}@media(max-width:400px){#cta-cv-dialog .cta-cv-wrap{padding:12px}#cta-cv-dialog .cta-cv-top{padding:13px}#cta-cv-dialog h2{font-size:18px}}
+</style>
 </head>
 <body>
 
@@ -2313,6 +2318,7 @@ body[data-panel="afiliate"] #panel-afiliate{
   </div>
 
   <div class="panel" id="panel-documentos">
+    <button type="button" class="cta-cv-open" id="cta-cv-open"><span class="cta-cv-badge">⚖</span><span><strong>Asistente del convenio</strong><small>Pregunta sobre tus derechos y consulta fuentes oficiales</small></span><span class="cta-cv-arrow">›</span></button>
     <div id="search-wrap">
       <div id="search-wrap-inner">
         <input id="search-input" type="text" placeholder="🔍  Buscar documento...">
@@ -18610,6 +18616,7 @@ body:has(#login-screen[style*="display: flex"]) #bottom-nav{
 })();
 
 </script>
+<dialog id="cta-cv-dialog" aria-labelledby="cta-cv-title"><div class="cta-cv-top"><div><h2 id="cta-cv-title">Asistente del convenio</h2><div class="cta-cv-mini" id="cta-cv-count">Base documental · consultada 22/12/2026</div></div><button id="cta-cv-close" type="button" aria-label="Cerrar">×</button></div><div class="cta-cv-wrap"><p>Consulta derechos, turnos, permisos y condiciones de trabajo con referencias oficiales.</p><form id="cta-cv-form"><label class="cta-cv-label" for="cta-cv-scope">¿Qué convenio quieres consultar?</label><select id="cta-cv-scope"><option value="all">No lo sé / comparar ambos</option><option value="ib">XXII Iberia (régimen subrogado)</option><option value="sec">V Convenio del sector</option></select><label class="cta-cv-label" for="cta-cv-question">Tu pregunta</label><textarea id="cta-cv-question" maxlength="350" placeholder="Ej. ¿Cuánto descanso tengo entre dos jornadas?" required></textarea><button type="submit" id="cta-cv-submit">Consultar</button></form><div id="cta-cv-examples" aria-label="Ejemplos"><button type="button" data-question="¿Cuántas horas de descanso entre jornadas?">Descansos</button><button type="button" data-question="¿Cuántos días de vacaciones tengo?">Vacaciones</button><button type="button" data-question="¿Qué permiso tengo por hospitalización?">Permisos</button><button type="button" data-question="¿Cómo funciona el plus de jornada irregular?">Plus jornada irregular</button><button type="button" data-question="¿Dónde están las tablas salariales actualizadas?">Nómina</button><button type="button" data-question="¿Cuáles son las horas complementarias de FTP?">FTP</button></div><section id="cta-cv-results" aria-live="polite"></section><details><summary>📚 Fuentes documentales y fechas</summary><div id="cta-cv-sources"></div></details><div class="cta-cv-foot cta-cv-mini">Beta · buscador documental con respuestas orientativas y enlaces al BOE. No es IA generativa ni asesoramiento jurídico. No recoge datos personales ni envía preguntas a servidores. No introduzcas DNI, nombres ni nóminas. Actualización documental: 22/12/2026; no presupone que el XXIII Iberia sea aplicable a South. Comprueba los acuerdos de empresa y las novedades posteriores con CTA.</div></div></dialog><script defer src="./convenio-assistant.js?v=20261222-1"></script>
 </body>
 </html>
 
