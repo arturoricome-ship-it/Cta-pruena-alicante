@@ -160,7 +160,7 @@
 </script>
 <script id="cta-build-guard">
 (function(){
-  var BUILD="20261130-login-v13-7-semanas-anuales";
+  var BUILD="20261222-login-v13-7-filtro-pax";
   try{
     var u=new URL(location.href);
     if((location.protocol==="https:"||location.protocol==="http:") &&
@@ -2671,7 +2671,7 @@ body[data-panel="afiliate"] #panel-afiliate{
   <div class="live-handle"></div>
   <div style="padding:0 12px 7px;flex-shrink:0">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px">
-      <div style="font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:1px;display:flex;align-items:center;gap:7px;white-space:nowrap"><span class="live-dot"></span>Vueling · Alicante</div>
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:1px;display:flex;align-items:center;gap:7px;white-space:nowrap"><span class="live-dot"></span><span id="live-profile-title">Vueling · Alicante</span></div>
       <div style="display:flex;gap:5px;align-items:center;flex-shrink:0">
         <div id="live-view-toggle" title="Cambiar vista">
           <button class="lv-btn" id="lv-tabs" onclick="setLiveViewMode('tabs')" title="Llegadas / Salidas separados">☰</button>
@@ -2682,7 +2682,13 @@ body[data-panel="afiliate"] #panel-afiliate{
         <button id="live-refresh" style="background:rgba(200,168,75,.15);border:1px solid rgba(200,168,75,.3);border-radius:8px;color:var(--gold);font-size:14px;padding:4px 8px;cursor:pointer">&#8635;</button>
       </div>
     </div>
-    <div style="font-size:10px;color:var(--gray)" id="live-hora"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:3px">
+      <div style="font-size:10px;color:var(--gray)" id="live-hora"></div>
+      <div role="group" aria-label="Perfil de vuelos" style="display:inline-flex;gap:3px;padding:2px;border:1px solid rgba(200,168,75,.25);border-radius:8px">
+        <button type="button" class="lv-btn active" id="live-rampa" aria-pressed="true" onclick="setLiveProfile('rampa')">Rampa</button>
+        <button type="button" class="lv-btn" id="live-pax" aria-pressed="false" onclick="setLiveProfile('pax')">Pax</button>
+      </div>
+    </div>
   </div>
   <!-- Selector Llegadas / Salidas: visible solo en modo tabs -->
   <div id="live-seg">
@@ -4251,7 +4257,39 @@ var AVIATION_KEY="c69da0d719ab8a9787dc0c391ae414e2";
 var liveMode="llegadas";
 var liveFiltro=true;
 var liveLoaded=false;
-var liveData={sal:[],lle:[]}; // respuesta actual del servidor: panel Live y Operativa
+var liveData={sal:[],lle:[]}; // Vueling: Operativa, histórico local y panel Rampa
+// Pax es independiente de las variables de Rampa y su histórico.
+var LIVE_PROFILE_KEY='cta_live_profile_v1';
+var liveProfile='rampa';
+try{if(localStorage.getItem(LIVE_PROFILE_KEY)==='pax')liveProfile='pax';}catch(e){}
+var livePaxData={lle:[],sal:[]},livePaxPromise=null,livePaxLoadedAt=0,livePaxDay='',livePaxStale=false,livePaxError=false;
+var liveRampaText='';
+function liveProfileData(){return liveProfile==='pax'?livePaxData:liveData;}
+function syncLiveProfile(){
+  var title=document.getElementById('live-profile-title');
+  if(title)title.textContent=liveProfile==='pax'?'Pax · Alicante':'Vueling · Alicante';
+  ['rampa','pax'].forEach(function(p){var b=document.getElementById('live-'+p);if(b){b.classList.toggle('active',p===liveProfile);b.setAttribute('aria-pressed',String(p===liveProfile));}});
+  var h=document.getElementById('live-hora');
+  if(h){
+    if(liveProfile==='rampa'){h.textContent=liveRampaText;return;}
+    var info=livePaxLoadedAt?new Date(livePaxLoadedAt).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}):'';
+    h.textContent=livePaxStale||livePaxError?(info?'Datos sin actualizar: '+info:'No se han cargado vuelos Pax'):(info?'Actualizado: '+info:'');
+  }
+}
+function clearPaxIfNewDay(){
+  var hoy=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  if(livePaxDay!==hoy){livePaxDay=hoy;livePaxData={lle:[],sal:[]};livePaxLoadedAt=0;livePaxError=false;livePaxStale=false;}
+}
+function setLiveProfile(p){
+  if(p!=='rampa'&&p!=='pax')return;
+  liveProfile=p;
+  try{localStorage.setItem(LIVE_PROFILE_KEY,p);}catch(e){}
+  if(p==='pax'){
+    clearPaxIfNewDay();syncLiveProfile();
+    if(!livePaxLoadedAt||Date.now()-livePaxLoadedAt>=180000||livePaxError||livePaxStale){loadLivePax();}
+    else{renderLive();}
+  }else{syncLiveProfile();renderLive();if(!liveLoaded)loadLive();}
+}
 var liveTimelineData={sal:[],lle:[]}; // memoria del día: conserva vuelos ya pasados para Vista por horas
 var liveLastServerEmpty=false;
 var liveLoadingPromise=null;
@@ -4423,7 +4461,8 @@ function getLiveCutoffsFromTurnoHoy(){
   if(!raw)return {s:[],e:[],windows:[]};
   var data;
   try{data=JSON.parse(raw);}catch(e){return {s:[],e:[],windows:[]};}
-  var hasMañana=typeof liveData!=="undefined"&&((liveData.lle||[]).concat(liveData.sal||[])).some(function(v){return !!v.esManana;});
+  var panelVuelos=liveProfileData();
+  var hasMañana=((panelVuelos.lle||[]).concat(panelVuelos.sal||[])).some(function(v){return !!v.esManana;});
   function getDay(date){var m=data[meses[date.getMonth()]];return m?m[date.getDate()]||null:null;}
   var d=getDay(now);
   if(hasMañana){
@@ -4461,14 +4500,21 @@ function gateOperationalLabel(puerta){
 }
 
 function renderLive(){
+  syncLiveProfile();
+  if(liveProfile==='pax'&&!livePaxLoadedAt){
+    var estado=livePaxError?"<div class='error-box' style='font-size:11px;padding:14px'>Error al cargar vuelos Pax.<br>Pulsa ↻ para reintentar.</div>":"<div class='spinner-wrap'><div class='spinner'></div><div class='spinner-label' style='font-size:11px'>Cargando vuelos Pax...</div></div>";
+    ['lle','sal'].forEach(function(t){var c=document.getElementById('live-container-'+t),b=document.getElementById('live-cnt-'+t);if(c)c.innerHTML=estado;if(b)b.textContent='—';});
+    return;
+  }
+  var panelData=liveProfileData();
   renderLiveCol(
     document.getElementById('live-container-lle'),
-    liveData.lle.slice(),
+    panelData.lle.slice(),
     false
   );
   renderLiveCol(
     document.getElementById('live-container-sal'),
-    liveData.sal.slice(),
+    panelData.sal.slice(),
     true
   );
   if(typeof updateFlightCountdowns==='function')setTimeout(updateFlightCountdowns,0);
@@ -4493,7 +4539,7 @@ function renderLiveCol(container,data,esS){
   if(cntEl)cntEl.textContent=data.filter(function(v){return !v.esManana;}).length+' restantes';
 
   if(!data.length){
-    if(!liveFiltro&&liveLastServerEmpty&&!esS){
+    if(!liveFiltro&&liveProfile==='rampa'&&liveLastServerEmpty&&!esS){
       container.innerHTML="<div class='empty-box' style='font-size:11px;padding:18px 8px'>Sin datos.<br><span style='font-size:10px;color:var(--gray)'>Pulsa \u21bb</span></div>";
     }else{
       container.innerHTML="<div class='empty-box' style='font-size:11px;padding:18px 8px'>Sin vuelos"+(liveFiltro?' activos':'')+"</div>";
@@ -4534,7 +4580,7 @@ function renderLiveCol(container,data,esS){
       container.appendChild(sep);
     }
 
-    var num=v.numero||'VY---';
+    var num=v.numero||(liveProfile==='pax'?'---':'VY---');
     var ciudad=(esS?(v.destino||'--'):(v.origen||'--')).split('-')[0].trim();
     var horaHtml=v.horaProg||'--:--';
     if(v.horaReal&&v.horaReal!==v.horaProg){
@@ -4711,12 +4757,36 @@ function normalizarVueloAenaCliente(v,tipo){
   }
   return v;
 }
+function loadLivePax(){
+  clearPaxIfNewDay();
+  if(livePaxPromise)return livePaxPromise;
+  livePaxError=false;
+  var day=livePaxDay;
+  function read(tipo){
+    return fetch(RAILWAY+'/vuelos-pax?tipo='+tipo,{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('Pax HTTP '+r.status);return r.json();}).then(function(res){
+      if(!res||res.ok!==true||res.perfil!=='pax'||!Array.isArray(res.vuelos))throw new Error('Respuesta Pax no válida');
+      return {data:extractLiveVuelos(res,tipo),stale:!!res.stale,at:Number(res.actualizado)||0};
+    });
+  }
+  // Mantener peticiones secuenciales; esperar la carga de Rampa si ya está en curso.
+  livePaxPromise=Promise.resolve(liveLoadingPromise).then(function(){return read('llegadas');}).then(function(a){return read('salidas').then(function(b){return [a,b];});}).then(function(pair){
+    clearPaxIfNewDay();if(day!==livePaxDay)return;
+    var a=pair[0],b=pair[1];
+    var at=Math.min(a.at,b.at);
+    if(!at||new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at))!==day)throw new Error('Datos Pax de otro día');
+    livePaxData={lle:a.data,sal:b.data};livePaxLoadedAt=at;livePaxStale=a.stale||b.stale;
+  }).catch(function(err){livePaxError=true;console.warn('No se pudieron actualizar los vuelos Pax:',err);}).finally(function(){
+    livePaxPromise=null;if(liveProfile==='pax')renderLive();
+  });
+  if(liveProfile==='pax')renderLive();
+  return livePaxPromise;
+}
 function loadLive(options){
   options=options||{};
   if(liveLoadingPromise)return liveLoadingPromise;
 
   var hayDatosActuales=((liveData.lle||[]).length+(liveData.sal||[]).length)>0;
-  if(!options.silent&&!hayDatosActuales){
+  if(liveProfile==='rampa'&&!options.silent&&!hayDatosActuales){
     var spinner="<div class='spinner-wrap'><div class='spinner'></div><div class='spinner-label' style='font-size:11px'>Cargando...</div></div>";
     var lleC=document.getElementById('live-container-lle');
     var salC=document.getElementById('live-container-sal');
@@ -4746,7 +4816,8 @@ function loadLive(options){
       liveLastLoadedAt=Date.now();
       var hNow=new Date();
       var horaEl=document.getElementById('live-hora');
-      if(horaEl)horaEl.textContent='Actualizado: '+pad(hNow.getHours())+':'+pad(hNow.getMinutes());
+      liveRampaText='Actualizado: '+pad(hNow.getHours())+':'+pad(hNow.getMinutes());
+      if(horaEl&&liveProfile==='rampa')horaEl.textContent=liveRampaText;
       renderLive();
       if(window._grupoVistaHoras)refrescarCompanerosPanel(window._grupoOffsetDias||0,false);
       if(typeof window.renderOperativa==='function'){
@@ -4762,7 +4833,7 @@ function loadLive(options){
       liveLoaded=hayDatosActuales;
       var lleC=document.getElementById('live-container-lle');
       var salC=document.getElementById('live-container-sal');
-      if(!hayDatosActuales&&!options.silent){
+      if(liveProfile==='rampa'&&!hayDatosActuales&&!options.silent){
         if(lleC)lleC.innerHTML="<div class='error-box' style='font-size:11px;padding:14px'>Error al cargar vuelos.<br>Pulsa \u21bb para reintentar.</div>";
         if(salC)salC.innerHTML='';
       }
@@ -4779,7 +4850,7 @@ document.getElementById("btn-live").addEventListener("click",function(){
   document.getElementById("live-overlay").classList.add("show");
   document.getElementById("live-panel").classList.add("show");
   initLiveViewMode();
-  if(!liveLoaded)loadLive();
+  setLiveProfile(liveProfile);
   if(typeof logActividad==="function")logActividad("ver_vuelos");
 });
 document.getElementById("live-overlay").addEventListener("click",function(){
@@ -4795,11 +4866,17 @@ document.getElementById("live-refresh").addEventListener("click",function(){
   }, 10000);
   fetch(RAILWAY+"/refresh").catch(function(){}).finally(function(){
     clearTimeout(timeout);
-    loadLive({force:true}).finally(function(){
+    (liveProfile==='pax'?loadLivePax():loadLive({force:true})).finally(function(){
       btn.style.opacity="1";btn.style.pointerEvents="auto";
     });
   });
 });
+setInterval(function(){
+  var panel=document.getElementById('live-panel');
+  if(liveProfile==='pax'&&panel&&panel.classList.contains('show')){
+    clearPaxIfNewDay();if(!livePaxLoadedAt||Date.now()-livePaxLoadedAt>=180000||livePaxError)loadLivePax();
+  }
+},60000);
 document.getElementById("live-filtro").addEventListener("click",function(){
   liveFiltro=!liveFiltro;
   var btn=this;
