@@ -23,7 +23,7 @@ function renderMap(planes){
  if(!map||!flightLayer)return;flightLayer.clearLayers();
  for(const p of planes){const sel=state.selected===p.id||state.selected===p.link,heading=isNum(p.heading)?p.heading:0,color=p.direction==='in'?'#51dbb2':'#8ebeff';
  const html='<div class="plane-symbol '+(p.direction==='out'?'out':'')+(sel?' selected':'')+'"><svg viewBox="-5 -5 10 10" style="transform:rotate('+heading+'deg)" aria-hidden="true"><path d="M0 -4.7 L1 -2 L1 .2 L4 2 L4 3 L1 2.2 L.7 4 L1.6 5 L-1.6 5 L-.7 4 L-1 2.2 L-4 3 L-4 2 L-1 .2 L-1 -2 Z" fill="'+color+'"/></svg></div><div class="plane-caption">'+esc(p.number||p.callsign)+'</div>';
- L.marker([p.lat,p.lon],{icon:L.divIcon({className:'plane-icon',html,iconSize:[32,45],iconAnchor:[16,16]}),title:(p.number||p.callsign)+' · '+city(p.origin)+' → '+city(p.destination),keyboard:true}).on('click',()=>{state.selected=p.id;render()}).addTo(flightLayer);
+ L.marker([p.lat,p.lon],{icon:L.divIcon({className:'plane-icon',html,iconSize:[32,45],iconAnchor:[16,16]}),title:(p.number||p.callsign)+' · '+city(p.origin)+' → '+city(p.destination),keyboard:true}).on('click',()=>openFlight(p.id)).addTo(flightLayer);
  }
  if(!firstMapFit&&loaded&&planes.length){firstMapFit=true;fitAll()}
 }
@@ -73,12 +73,35 @@ function render(){
  renderDetail(planes,rows);
  document.querySelectorAll('[data-group]').forEach(b=>b.setAttribute('aria-pressed',String(state[b.dataset.group]===b.dataset.value)));
 }
+function openFlight(id){
+ state.selected=id;render();focusFlight(id);
+ const dialog=$('flight-dialog');if(dialog&&typeof dialog.showModal==='function'&&!dialog.open)dialog.showModal();
+}
 function renderDetail(planes=currentPlanes(),rows=visible(data.board)){
  let p=planes.find(x=>x.id===state.selected)||planes.find(x=>x.link===state.selected),r=rows.find(x=>x.id===state.selected)||rows.find(x=>x.id===p?.link);
- if(!p&&!r){$('detail').innerHTML='<h2>Selecciona un vuelo</h2><p class="muted">Toca un avión o una fila para consultar hora, puerta y parking.</p>';return}
- const q=r||p,t=r?.target??p?.target??null,c=remaining(t,r?.done||false,r?.cancelled||false,Date.now(),q.direction);
- const box=(label,val)=>'<div>'+label+'<b>'+val+'</b></div>';
- $('detail').innerHTML='<h2>'+esc(q.company)+' · '+esc(r?.number||p?.number||p?.callsign)+'</h2><div class="route">'+esc(q.direction==='in'?city(q.origin,r?.city):city(q.origin))+' → '+esc(q.direction==='out'?city(q.destination,r?.city):city(q.destination))+'</div><small>'+esc(q.origin)+' → '+esc(q.destination)+' · '+esc(r?statusLabel(r):'Ruta orientativa · sin horario identificado')+(p&&p.confidence==='probable'?' · correspondencia probable':'')+'</small><div class="details">'+box('Hora AENA '+esc(q.timeKind||''),isNum(t)?time(t):'Sin informar')+box('Tiempo restante','<span id="detailTime" data-target="'+(t??'')+'" data-done="'+!!r?.done+'" data-cancelled="'+!!r?.cancelled+'" data-dir="'+q.direction+'">'+esc(c[0])+'</span>')+box('Parking',parts(r?.parking||p?.parking))+box('Puerta',parts(r?.gate||p?.gate))+box('Cinta',parts(r?.belt))+box('Indicativo ADS-B',parts(p?.callsign))+box('Altitud',isNum(p?.altitude)?Math.round(p.altitude).toLocaleString('es-ES')+' ft':p?.altitude==='ground'?'En tierra':'Sin informar')+box('Velocidad',isNum(p?.speed)?Math.round(p.speed)+' kt':'Sin informar')+box('Aeronave',parts(p?.type||r?.type))+box('Matrícula',parts(p?.registration))+box('Distancia a ALC',p?distanceALC(p)+' km':'Sin informar')+'</div>'+(p?'<p class="hint">Última posición: '+time(p.positionAt)+' · hace '+age(p.positionAt)+'. No se estima parking por GPS.</p>':'<p class="hint">Sin posición en el mapa para este vuelo.</p>');
+ if(!p&&!r){$('detail').innerHTML='<h2>Selecciona un vuelo</h2><p class="muted">Toca un avión o una fila para consultar sus datos.</p>';return}
+ const q=r||p,t=r?.target??p?.target??null,c=remaining(t,r?.done||false,r?.cancelled||false,Date.now(),q.direction),tele=p?.telemetry||{};
+ const val=(v,unit='',digits=0)=>isNum(v)?v.toLocaleString('es-ES',{maximumFractionDigits:digits})+(unit?' '+unit:''):null;
+ const localTime=t=>isNum(t)?time(t)+' · '+day.format(t):null;
+ const box=(label,v,cls='')=>v===null||v===undefined||v===''?'':'<div class="'+cls+'"><span>'+esc(label)+'</span><b>'+esc(v)+'</b></div>';
+ const section=(title,body,note='')=>body?'<section class="detailgroup"><h3>'+title+'</h3><div class="detailgrid">'+body+'</div>'+(note?'<p class="detail-note">'+esc(note)+'</p>':'')+'</section>':'';
+ let shift=isNum(r?.scheduled)&&isNum(r?.estimated)?Math.round((r.estimated-r.scheduled)/60000):null;
+ let delay=shift===null?null:shift===0?'Sin diferencia':(shift>0?'+':'')+shift+' min';
+ const scheduled=box('Hora programada',localTime(r?.scheduled))+box('Hora estimada / última AENA',localTime(r?.estimated))+box('Diferencia horaria',delay)+box('Terminal',r?.terminal)+box('Parking',r?.parking||p?.parking)+box('Puerta',r?.gate||p?.gate)+box('Cinta',r?.belt)+box('Códigos compartidos',r?.aliases?.join(' · '));
+ let air=box('Aeronave',tele.model||p?.type||r?.type)+box('Tipo OACI',tele.icaoType||p?.type)+box('Matrícula',p?.registration)+box('Dirección ICAO24',tele.icao24)+box('Operador registrado',tele.operator)+box('Año de fabricación',tele.manufactureYear)+box('Indicativo',p?.callsign);
+ const vertical=tele.verticalRate??tele.geometricRate;
+ const flightState=p?.altitude==='ground'?'En tierra':isNum(vertical)?vertical>150?'Ascenso':vertical< -150?'Descenso':'Nivelado':isNum(p?.altitude)?'En vuelo':null;
+ const speed=tele.groundSpeed??p?.speed;
+ let motion=box('Fase según señal',flightState)+box('Altitud barométrica',p?.altitude==='ground'?'En tierra':val(p?.altitude,'ft'),'primary')+box('Altitud geométrica',val(tele.geometricAltitude,'ft'))+box('Velocidad sobre suelo',isNum(speed)?val(speed,'kt')+' · '+val(speed*1.852,'km/h'):null,'primary')+box('Velocidad indicada',val(tele.indicatedSpeed,'kt'))+box('Velocidad real aire',val(tele.trueAirspeed,'kt'))+box('Mach',val(tele.mach,'',3))+box('Régimen vertical',val(vertical,'ft/min'))+box('Trayectoria',val(tele.track??p?.heading,'°'))+box('Rumbo verdadero',val(tele.trueHeading,'°'))+box('Rumbo magnético',val(tele.magHeading,'°'))+box('Distancia a Alicante',p?val(distanceALC(p),'km'):null);
+ let settings=box('Altitud seleccionada',val(tele.selectedAltitude,'ft'))+box('Altitud FMS',val(tele.fmsAltitude,'ft'))+box('Rumbo seleccionado',val(tele.selectedHeading,'°'))+box('Presión QNH',val(tele.qnh,'hPa',1))+box('Inclinación',val(tele.roll,'°',1))+box('Temperatura exterior',val(tele.outsideTemp,'°C'))+box('Temperatura total',val(tele.totalTemp,'°C'))+box('Viento en vuelo',isNum(tele.windSpeed)?val(tele.windSpeed,'kt')+(isNum(tele.windDirection)?' · '+val(tele.windDirection,'°'):''):null);
+ let signal=box('Latitud',val(p?.lat,'°',5))+box('Longitud',val(p?.lon,'°',5))+box('Última posición',p?localTime(p.positionAt):null)+box('Fuente de posición',tele.positionSource)+box('Señal recibida',val(tele.signal,'dBFS',1));
+ const from=city(q.origin,q.direction==='in'?r?.city:''),to=city(q.destination,q.direction==='out'?r?.city:'');
+ let remainingCard='<div class="detailgrid" style="margin-top:12px"><div class="primary"><span>'+esc(q.direction==='in'?'Tiempo para llegar':'Tiempo para salir')+'</span><b id="detailTime" data-target="'+(t??'')+'" data-done="'+!!r?.done+'" data-cancelled="'+!!r?.cancelled+'" data-dir="'+q.direction+'">'+esc(c[0])+'</b></div>'+box('Hora local',localTime(t),'primary')+box('Estado',r?statusLabel(r):'Ruta orientativa')+'</div>';
+ $('detail').innerHTML='<div class="flight-hero"><span class="overline">'+esc(q.company)+'</span><h2>'+esc(r?.number||p?.number||p?.callsign)+'</h2><small>'+esc(r?statusLabel(r):'Ruta orientativa · sin horario identificado')+(p&&p.confidence==='probable'?' · correspondencia probable':'')+'</small><div class="routepair"><div><strong>'+esc(q.origin)+'</strong><span>'+esc(from)+'</span></div><i>✈</i><div class="dest"><strong>'+esc(q.destination)+'</strong><span>'+esc(to)+'</span></div></div><p class="muted" style="margin:2px 0">'+esc(from)+' → '+esc(to)+'</p>'+remainingCard+'</div>'+
+ section('🕒 Horarios y terminal',scheduled,'Fuente AENA. Los campos aparecen únicamente cuando están informados.')+
+ section('✈ Identificación del avión',air)+
+ (p?section('📊 Datos de vuelo',motion)+section('🌡 Datos adicionales de a bordo',settings)+section('📍 Posición y señal',signal,'Última señal hace '+age(p.positionAt)+'. Datos informativos; la posición puede llevar retraso.'):'<section class="detailgroup"><h3>Datos de vuelo</h3><p class="empty">Todavía no hay una posición ADS-B identificada para este vuelo. Los datos del avión aparecerán cuando esté disponible la señal.</p></section>');
+ const b=$('dialog-map');if(b)b.disabled=!p;
 }
 function tick(){
  document.querySelectorAll('[data-target]').forEach(el=>{const t=el.dataset.target===''?null:Number(el.dataset.target);let [s,c]=remaining(t,el.dataset.done==='true',el.dataset.cancelled==='true',Date.now(),el.dataset.dir);el.textContent=s;if(el.classList.contains('remaining')){el.classList.toggle('expired',c==='expired');el.classList.toggle('done',c==='done')}})
@@ -91,8 +114,9 @@ async function refresh(){
  catch(e){loaded=true;error='No se ha podido actualizar el radar. Se conservan únicamente los últimos datos recibidos.'}
  finally{busy=false;$('refresh').disabled=false;$('refresh').textContent='↻ Actualizar';render();if(timer)clearTimeout(timer);timer=setTimeout(refresh,240000)}
 }
-document.addEventListener('click',e=>{let b=e.target.closest('[data-group]');if(b){state[b.dataset.group]=b.dataset.value;state.selected=null;render()}let a=e.target.closest('[data-select]');if(a){state.selected=a.dataset.select;render();focusFlight(state.selected)}});
-document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-select]')){e.preventDefault();state.selected=e.target.dataset.select;render();focusFlight(state.selected)}});
+document.addEventListener('click',e=>{let b=e.target.closest('[data-group]');if(b){state[b.dataset.group]=b.dataset.value;state.selected=null;render()}let a=e.target.closest('[data-select]');if(a)openFlight(a.dataset.select)});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-select]')){e.preventDefault();openFlight(e.target.dataset.select)}});
+$('dialog-close').onclick=()=>$('flight-dialog').close();$('dialog-map').onclick=()=>{$('flight-dialog').close();focusFlight(state.selected);$('map').scrollIntoView?.({behavior:'smooth',block:'center'})};
 $('plus').onclick=()=>map?.zoomIn();$('minus').onclick=()=>map?.zoomOut();$('center').onclick=()=>map?.setView(airport,8);$('fit').onclick=fitAll;$('refresh').onclick=refresh;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(Date.now()-lastRequest>=240000)refresh();else if(!timer)timer=setTimeout(refresh,240000)}});
 let ticks=0;setInterval(()=>{tick();if(++ticks%30===0&&!document.hidden)render()},1000);render();refresh();

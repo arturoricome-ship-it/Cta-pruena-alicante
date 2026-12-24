@@ -2,11 +2,10 @@
 (()=>{
  const el=id=>document.getElementById(id);
  const carriers={VLG:['Vueling','VY','#ffda4e'],EIN:['Aer Lingus','EI','#52dbb0'],ANE:['Air Nostrum','YW','#e8b1aa'],IBE:['Iberia','IB','#ef9489'],BAW:['British Airways','BA','#9abfff']};
- const views=['radar','airport','airlines','live','3d'];
- const frames={live:'https://map.flights/embed/map?c=38.2822,-0.5582&z=7&f=airline&header=off&airports=major&clickthrough=off&lang=es','3d':'https://map.flights/embed/airport3d?airport=LEAL&header=off&clickthrough=off&lang=es'};
+ const views=['radar','airport','airlines'];
  const fmt=new Intl.NumberFormat('es-ES'),clockFmt=new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',hour:'2-digit',minute:'2-digit',second:'2-digit'}),dateFmt=new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',weekday:'short',day:'numeric',month:'short'});
  let tab='radar',profile='VLG';
- function switchTab(t){if(!views.includes(t))return;tab=t;for(const name of views){el('view-'+name).classList.toggle('hidden',name!==t);if(frames[name]){const f=el('embed-'+name);if(name===t){if(!f.hasAttribute('src'))f.src=frames[name]}else f.removeAttribute('src')}}document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===t)));if(t==='radar')requestAnimationFrame(()=>map?.invalidateSize());update()}
+ function switchTab(t){if(!views.includes(t))return;tab=t;for(const name of views){el('view-'+name).classList.toggle('hidden',name!==t);}document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===t)));if(t==='radar')requestAnimationFrame(()=>map?.invalidateSize());update()}
  function stat(v,label,cls=''){return '<div><b class="'+cls+'">'+(v===null?'—':fmt.format(v))+'</b><small>'+label+'</small></div>'}
  function dashboard(op=null){
   const now=Date.now(),valid=data.boardAt&&now-data.boardAt<8*60000,live=data.adsbAt&&now-data.adsbAt<8*60000;
