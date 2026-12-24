@@ -49,7 +49,7 @@ function distanceALC(p){if(!p||!isNum(p.lat)||!isNum(p.lon))return null;const ra
 function currentPlanes(){return visible(data.planes).filter(p=>isNum(p.positionAt)&&Date.now()-p.positionAt<10*60000)}
 function updateCounts(){
  const now=Date.now();
- $('num').textContent=loaded?currentPlanes().length:'—';
+ $('num').textContent=data.adsbAt&&Date.now()-data.adsbAt<8*60000?currentPlanes().length:'—';
  for(const [el,d] of [['arr','in'],['dep','out']])$(el).textContent=data.boardAt?visible(data.board,d).filter(r=>!r.done&&!r.cancelled&&r.target>=now).length:'—';
 }
 function render(){
