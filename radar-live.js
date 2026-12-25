@@ -1,6 +1,6 @@
 'use strict';
 const API='https://aena-vuelos-server-production.up.railway.app/radar-cta-test';
-let state={airline:'all',direction:'in',selected:null},data={board:[],planes:[],boardAt:0,adsbAt:0},loaded=false,busy=false,error='',timer=null,lastRequest=0,firstMapFit=false;
+let state={airline:'all',direction:'all',selected:null},data={board:[],planes:[],boardAt:0,adsbAt:0},loaded=false,busy=false,error='',timer=null,lastRequest=0,firstMapFit=false;
 const names={VLG:'Vueling',EIN:'Aer Lingus',ANE:'Air Nostrum',IBE:'Iberia',BAW:'British Airways'};
 const states={SCH:'Programado',DEL:'Retrasado',RET:'Retrasado',NEW:'Programado',HOR:'En hora',FLY:'En vuelo',AIR:'En vuelo',DEP:'En vuelo',IBK:'En vuelo',OFB:'En vuelo',TKO:'En vuelo',LND:'Aterrizado',ARR:'Aterrizado',REC:'Aterrizado',EQP:'Entrega equipajes',FNL:'Finalizado',FIN:'Finalizado',CAN:'Cancelado',CNX:'Cancelado',DIV:'Desviado',TXI:'Rodando',BOR:'Estado AENA BOR',OPN:'Abierto',EMB:'Embarcando',GCL:'Puerta cerrada',CLO:'Cerrado',INI:'Programado'};
 const $=id=>document.getElementById(id);
