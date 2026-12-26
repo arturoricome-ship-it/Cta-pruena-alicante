@@ -2834,7 +2834,7 @@ function switchTab(name,tabEl,navEl){
     if(badge)badge.classList.remove("show");
     if(badgeNav)badgeNav.classList.remove("show");
   }
-  if(name==="turnos"&&!turnosLoaded)loadTurnos();
+  if(name==="turnos")loadTurnos();
   if(name==="hoy")renderHoy();
   if(name==="dashboard")setTimeout(dashCheckSession,50);
   if(name==="afiliate"){if(typeof mcRender==="function")mcRender();logActividad('ver_calendario');}
@@ -3019,6 +3019,60 @@ function renderFolder(folderId){
 }
 
 // TURNOS
+
+// Latest published schedules: follow colectivo / contrato / año / mes.
+var turnoMonths=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+function turnoMonthIndex(name){
+  var n=String(name||"").toLowerCase();
+  for(var i=0;i<turnoMonths.length;i++){if(n.indexOf(turnoMonths[i])!==-1)return i+1;}
+  var match=n.match(/^\s*(0?[1-9]|1[0-2])(?:\s*[-_. ]|$)/);
+  return match?Number(match[1]):0;
+}
+function turnoYear(name){
+  var m=String(name||"").match(/(?:^|\D)(20\d{2})(?:\D|$)/);
+  if(m)return Number(m[1]);
+  m=String(name||"").match(/(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)[\s_.-]+(\d{2})(?:\D|$)/i);
+  return m?2000+Number(m[1]):0;
+}
+async function turnoChildren(parent,mime){
+  var files=[],token;
+  do{
+    var params={q:"'"+parent+"' in parents and trashed=false"+(mime?" and mimeType='"+mime+"'":""),fields:"nextPageToken,files(id,name,mimeType,modifiedTime)",pageSize:1000};
+    if(token)params.pageToken=token;
+    var d=await driveList(params);
+    if(d.error)throw new Error(d.error.message||"Error Drive");
+    files=files.concat(d.files||[]);
+    token=d.nextPageToken;
+  }while(token);
+  return files;
+}
+function turnoIsFolder(f){return f.mimeType==="application/vnd.google-apps.folder";}
+function turnoIsPdf(f){return f.mimeType==="application/pdf";}
+function turnoSortedPdfs(files){return files.slice().sort(function(a,b){return a.name.localeCompare(b.name,"es",{numeric:true});});}
+async function turnoLatest(tipoId){
+  var top=await turnoChildren(tipoId);
+  var years=top.filter(function(f){return turnoIsFolder(f)&&/^20\d{2}$/.test(f.name.trim());}).sort(function(a,b){return Number(b.name)-Number(a.name);});
+  for(var i=0;i<years.length;i++){
+    var year=years[i],children=await turnoChildren(year.id);
+    var months=children.filter(function(f){return turnoIsFolder(f)&&turnoMonthIndex(f.name)>0;}).sort(function(a,b){return turnoMonthIndex(b.name)-turnoMonthIndex(a.name);});
+    for(var j=0;j<months.length;j++){
+      var month=months[j],pdfs=(await turnoChildren(month.id,"application/pdf")).filter(turnoIsPdf);
+      if(pdfs.length)return {files:turnoSortedPdfs(pdfs),month:turnoMonthIndex(month.name),year:Number(year.name)};
+    }
+    var direct=children.filter(turnoIsPdf);
+    if(direct.length){
+      var last=Math.max.apply(null,direct.map(function(f){return turnoMonthIndex(f.name);}));
+      return {files:turnoSortedPdfs(direct.filter(function(f){return turnoMonthIndex(f.name)===last;})),month:last,year:Number(year.name)};
+    }
+  }
+  // Compatibility with old flat folders, if still present.
+  var pdfs=top.filter(turnoIsPdf);
+  if(!pdfs.length)return {files:[],month:0,year:0};
+  var rank=function(f){return turnoYear(f.name)*12+turnoMonthIndex(f.name);};
+  var latest=Math.max.apply(null,pdfs.map(rank));
+  var chosen=pdfs.filter(function(f){return rank(f)===latest;});
+  return {files:turnoSortedPdfs(chosen),month:turnoMonthIndex(chosen[0].name),year:turnoYear(chosen[0].name)};
+}
 var turnosLoaded=false;
 function loadTurnos(){
   if(turnosLoaded)return;turnosLoaded=true;
@@ -3046,40 +3100,26 @@ function loadTurnos(){
     {label:"FIJIS", icon:"&#128203;", searchCol:"administrativ", tipo:"FIJIS", col:colAdm}
   ];
 
-  driveList({q:"'"+ROOT_ID+"' in parents and trashed=false and mimeType='application/vnd.google-apps.folder'",fields:"files(id,name)"})
-  .then(function(data){
-    var rootFolders=data.files||[];
-    grupos.forEach(function(g){
+  turnoChildren(ROOT_ID,"application/vnd.google-apps.folder")
+  .then(function(rootFolders){
+    return Promise.all(grupos.map(async function(g){
       var block=makeTurnoBlock(g.icon,g.label);
       g.col.appendChild(block.el);
-      var colFolder=null;
-      rootFolders.forEach(function(f){if(f.name.toLowerCase().indexOf(g.searchCol)!==-1)colFolder=f;});
-      if(!colFolder){block.setMsg("Sin carpeta");return;}
-      driveList({q:"'"+colFolder.id+"' in parents and trashed=false and mimeType='application/vnd.google-apps.folder'",fields:"files(id,name)"})
-      .then(function(d){
-        var tipoFolder=null;
-        var st=g.tipo.toLowerCase();
-        (d.files||[]).forEach(function(f){if(f.name.toLowerCase().indexOf(st)!==-1)tipoFolder=f;});
+      try{
+        var colFolder=rootFolders.find(function(f){return f.name.toLowerCase().indexOf(g.searchCol)!==-1;});
+        if(!colFolder){block.setMsg("Sin carpeta");return;}
+        var folders=await turnoChildren(colFolder.id,"application/vnd.google-apps.folder");
+        var tipoFolder=folders.find(function(f){return f.name.trim().toLowerCase()===g.tipo.toLowerCase();})||
+          folders.find(function(f){return f.name.toLowerCase().indexOf(g.tipo.toLowerCase())!==-1;});
         if(!tipoFolder){block.setMsg("Sin carpeta "+g.tipo);return;}
-        // PDFs: elegir el del mes mas reciente del año (no por modifiedTime)
-        driveList({q:"'"+tipoFolder.id+"' in parents and trashed=false and mimeType='application/pdf'",fields:"files(id,name,modifiedTime)"})
-        .then(function(d2){
-          var pdfs=d2.files||[];
-          if(!pdfs.length){block.setMsg("Sin PDFs");return;}
-          var ORDEN=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
-          function mesIdx(nombre){
-            var nl=nombre.toLowerCase();
-            for(var i=0;i<ORDEN.length;i++){if(nl.indexOf(ORDEN[i])!==-1)return i;}
-            return -1;
-          }
-          // Ordenar por indice de mes descendente, el mas alto = mes mas reciente
-          pdfs.sort(function(a,b){return mesIdx(b.name)-mesIdx(a.name);});
-          block.setFile(pdfs[0]);
-        });
-      });
-    });
+        var latest=await turnoLatest(tipoFolder.id);
+        if(!latest.files.length){block.setMsg("Sin PDFs");return;}
+        block.setFiles(latest);
+      }catch(err){block.setMsg("Error al cargar. Vuelve a abrir Publicados.");}
+    }));
   })
-  .catch(function(err){container.innerHTML="<div class=\"error-box\">Error:<br><small>"+escH(err.message)+"</small></div>";});
+  .catch(function(err){container.innerHTML="<div class=\"error-box\">Error:<br><small>"+escH(err.message)+"</small></div>";})
+  .finally(function(){turnosLoaded=false;});
 }
 
 function makeTurnoBlock(icon,label){
@@ -3090,10 +3130,16 @@ function makeTurnoBlock(icon,label){
   return{
     el:el,
     setMsg:function(msg){body.innerHTML="<div class=\"turno-empty\">"+escH(msg)+"</div>";},
-    setFile:function(file){
-      // cleanName quita "2026_" y cualquier prefijo numerico, dejando solo "Abril", "Marzo", etc.
-      var disp=cleanName(file.name);
+    setFiles:function(latest){
       body.innerHTML="";
+      if(latest.month){
+        var period=document.createElement("div");period.className="turno-file-fecha";
+        period.style.padding="8px 12px";
+        period.textContent=turnoMonths[latest.month-1].charAt(0).toUpperCase()+turnoMonths[latest.month-1].slice(1)+(latest.year?" "+latest.year:"");
+        body.appendChild(period);
+      }
+      latest.files.forEach(function(file){
+      var disp=file.name.replace(/\.pdf$/i,"");
       var row=document.createElement("div");row.className="turno-file-row";
       row.innerHTML="<div style=\"display:flex;align-items:center;gap:8px\">"
         +"<span style=\"font-size:20px\">\uD83D\uDCD5</span>"
@@ -3107,6 +3153,7 @@ function makeTurnoBlock(icon,label){
         window.open("https://drive.google.com/file/d/"+f.id+"/view","_blank");
       });})(file,disp);
       body.appendChild(row);
+      });
     }
   };
 }
