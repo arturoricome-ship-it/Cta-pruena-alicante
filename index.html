@@ -2106,7 +2106,6 @@ body[data-panel="afiliate"] #panel-afiliate{
           <div class="op-cal-rows" style="margin-top:0">
             <div class="op-cal-row op-cal-trab-row"><span class="op-cal-rl">Trabajados</span><span class="op-cal-mini-month-nav" onclick="event.stopPropagation()"><button type="button" onclick="event.stopPropagation();opCalMoverMes(-1);return false;" aria-label="Mes anterior">‹</button><button type="button" onclick="event.stopPropagation();opCalMoverMes(1);return false;" aria-label="Mes siguiente">›</button></span><span class="op-cal-rv" id="op-cal-trab">—</span></div>
             <div class="op-cal-row"><span class="op-cal-rl">Libres</span><span class="op-cal-rv" id="op-cal-lib">—</span></div>
-            <div class="op-cal-row" id="op-cal-vac-arrastre-row" style="display:none"><span class="op-cal-rl">Vac. año ant.</span><span class="op-cal-rv" id="op-cal-vac-arrastre">—</span></div>
             <div class="op-cal-row"><span class="op-cal-rl">Horas mes</span><span class="op-cal-rv" id="op-cal-hmes">—</span></div>
             <div class="op-cal-row"><span class="op-cal-rl">Unidades</span><span class="op-cal-rv" id="op-cal-unidades">—</span></div>
           </div>
@@ -2137,7 +2136,6 @@ body[data-panel="afiliate"] #panel-afiliate{
           <span style="font-size:20px;color:var(--gray);font-weight:600">Media/mes necesaria hasta dic.</span>
           <span id="op-cal-media-mes" style="font-size:23px;font-weight:800;color:#60a5fa">—</span>
         </div>
-        <div id="op-vac-overview" style="white-space:pre-line;font-size:12px;color:#86efac;line-height:1.4;margin-top:8px"></div>
         <div id="op-cal-media-mes-sub" onclick="event.stopPropagation();opCorregirVacTomadas()" style="font-size:12.5px;color:var(--gray);margin-top:2px;text-align:right;text-decoration:underline dotted;cursor:pointer"></div>
       </div>
     </div>
@@ -2401,10 +2399,6 @@ body[data-panel="afiliate"] #panel-afiliate{
         style="width:72px;background:#1f2d47;border:1px solid rgba(251,191,36,.32);border-radius:8px;color:#fbbf24;font-family:'Outfit',sans-serif;font-size:18px;font-weight:700;padding:7px 8px;text-align:center"
         oninput="mcSaveFestCarryover(this.value)">
     </div>
-  </div>
-  <div id="mc-vac-card" style="margin:5px 0 8px;padding:10px 12px;background:rgba(74,222,128,.07);border:1px solid rgba(74,222,128,.25);border-radius:12px">
-    <div style="font-size:11px;color:#4ade80;font-weight:800">🏖️ Vacaciones por año</div>
-    <div id="mc-vac-overview" style="font-size:12px;line-height:1.55;white-space:pre-line;margin:5px 0;color:var(--white)"></div>
   </div>
   <div id="mc-summary"  style="display:none;margin-top:4px;margin-bottom:16px;background:var(--card);border-radius:14px;padding:12px 14px;border:1px solid var(--border)">
     <div style="font-size:10px;color:var(--gold);font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:10px" id="mc-sum-label">Resumen mes</div>
@@ -7661,13 +7655,6 @@ function ctaVacData(year){
 function ctaVacOverview(year,data){
   return CTAVac.summary(data||ctaVacData(year),year,ctaVacSettings(year),ctaVacOverride(year));
 }
-function ctaVacOverviewText(v,year){
-  var lines=['Vac. '+year+': '+v.used+' / '+v.annualDays+' d · '+v.remaining+' pendientes'];
-  Object.keys(v.carry).sort().forEach(function(y){
-    var r=v.carry[y];lines.push('Vac. '+y+' (año anterior): '+r.used+(r.days===null?' d disfrutados':' / '+r.days+' d · '+(r.remaining>=0?r.remaining+' pendientes':(-r.remaining)+' por encima del saldo')));
-  });
-  return lines.join('\n');
-}
 var _mcNavLock=false;
 function _mcGo(dir){
   if(_mcNavLock)return;
@@ -7905,8 +7892,6 @@ function mcRenderSummary(ue){
   var totalTypes=['trabajado','vacaciones','festivo','hl','hlp','baja','rm','hfun','curso','permiso'];
   var contTypes= ['trabajado','hl','hlp','baja','rm','curso','permiso'];
   var anualMin=0,hlMin=0,hlAnualMin=0;
-  var vacSummary=ctaVacOverview(_mcYear,ue);
-  var vacEl=document.getElementById('mc-vac-overview');if(vacEl)vacEl.textContent=ctaVacOverviewText(vacSummary,_mcYear);
 
   Object.keys(mData).forEach(function(d){
     var day=mData[d];
@@ -11077,9 +11062,8 @@ window.renderOperativa=function(){
   var mD=ueMes[mK]||{};
   var dim=new Date(vistaY,vistaM+1,0).getDate();
   var vacSummaryOp=ctaVacOverview(vistaY,ueMes);
-  var trab=0,lib=0,hMes=0,hCont=0,carryMonth=0;
-  if(g('op-vac-overview'))g('op-vac-overview').textContent=ctaVacOverviewText(vacSummaryOp,vistaY);
-  for(var di=1;di<=dim;di++){var dy=mD[di];if(!dy){lib++;continue;}if(ACTIVOS.indexOf(dy.tipo||"libre")>=0){if(CTAVac.isCarry(dy,vistaY))carryMonth++;else trab++;hMes+=dy.total||0;}else lib++;}
+  var trab=0,lib=0,hMes=0,hCont=0;
+  for(var di=1;di<=dim;di++){var dy=mD[di];if(!dy){lib++;continue;}if(ACTIVOS.indexOf(dy.tipo||"libre")>=0){trab++;hMes+=dy.total||0;}else lib++;}
   // Use same method as calendar: prefer e1/s1 calculated duration over stored total
   function mcMinOp2(e,s){if(!e||!s)return 0;var ep=e.split(":"),sp=s.split(":");if(ep.length<2||sp.length<2)return 0;var em=(+ep[0]||0)*60+(+ep[1]||0),sm=(+sp[0]||0)*60+(+sp[1]||0);if(sm<em)sm+=1440;return sm-em;}
   MESES.forEach(function(m){var md=ueMes[m]||{};Object.keys(md).forEach(function(d){var dx=md[d];if(!dx||!dx.tipo)return;if(CONT_OP.indexOf(dx.tipo)<0)return;var mins=mcMinOp2(dx.e1,dx.s1)+mcMinOp2(dx.e2,dx.s2);var eff=mins>0?mins:(dx.total?Math.round(dx.total*60):0);hCont+=eff/60;});});
@@ -11138,8 +11122,6 @@ window.renderOperativa=function(){
   if(g("op-cal-mes"))g("op-cal-mes").textContent=MESES_ES[vistaM]+" "+vistaY;
   if(g("op-cal-trab"))g("op-cal-trab").textContent=trab;
   if(g("op-cal-lib"))g("op-cal-lib").textContent=lib;
-  if(g("op-cal-vac-arrastre-row"))g("op-cal-vac-arrastre-row").style.display=carryMonth?"flex":"none";
-  if(g("op-cal-vac-arrastre"))g("op-cal-vac-arrastre").textContent=carryMonth;
   if(g("op-cal-hmes"))g("op-cal-hmes").textContent=Math.round(hMes*10)/10+"h";
   if(g("op-cal-unidades")){
     var unidadesMes=Math.round((hMes*0.175)*10)/10;
