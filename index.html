@@ -12,7 +12,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<script src="vacaciones-arrastre.js?v=20261229-1"></script>
+<script src="vacaciones-arrastre.js?v=20261229-2"></script>
 <script id="cta-storage-v1">
 /* CTA storage v1: synchronous reads of a hydrated snapshot; durable async writes.
    Only imported/bulk data lives in IndexedDB. Preferences and login stay local.
@@ -2138,7 +2138,6 @@ body[data-panel="afiliate"] #panel-afiliate{
           <span id="op-cal-media-mes" style="font-size:23px;font-weight:800;color:#60a5fa">—</span>
         </div>
         <div id="op-vac-overview" style="white-space:pre-line;font-size:12px;color:#86efac;line-height:1.4;margin-top:8px"></div>
-        <button type="button" onclick="event.stopPropagation();ctaVacConfigure(window.__opCalMesVista.getFullYear())" style="display:block;width:100%;padding:7px;margin:6px 0;background:rgba(74,222,128,.10);color:#4ade80;border:1px solid rgba(74,222,128,.3);border-radius:8px;font-size:11px;font-weight:700;cursor:pointer">Configurar vacaciones y arrastre</button>
         <div id="op-cal-media-mes-sub" onclick="event.stopPropagation();opCorregirVacTomadas()" style="font-size:12.5px;color:var(--gray);margin-top:2px;text-align:right;text-decoration:underline dotted;cursor:pointer"></div>
       </div>
     </div>
@@ -2406,10 +2405,6 @@ body[data-panel="afiliate"] #panel-afiliate{
   <div id="mc-vac-card" style="margin:5px 0 8px;padding:10px 12px;background:rgba(74,222,128,.07);border:1px solid rgba(74,222,128,.25);border-radius:12px">
     <div style="font-size:11px;color:#4ade80;font-weight:800">🏖️ Vacaciones por año</div>
     <div id="mc-vac-overview" style="font-size:12px;line-height:1.55;white-space:pre-line;margin:5px 0;color:var(--white)"></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">
-      <button type="button" onclick="ctaVacConfigure(_mcYear)" style="flex:1;background:rgba(74,222,128,.12);border:1px solid rgba(74,222,128,.35);border-radius:8px;color:#4ade80;font-family:inherit;font-size:11px;font-weight:700;padding:9px;cursor:pointer">Configurar saldo</button>
-      <button type="button" onclick="ctaVacBulk()" style="flex:1;background:rgba(74,222,128,.12);border:1px solid rgba(74,222,128,.35);border-radius:8px;color:#4ade80;font-family:inherit;font-size:11px;font-weight:700;padding:9px;cursor:pointer">Asignar vacaciones por días</button>
-    </div>
   </div>
   <div id="mc-summary"  style="display:none;margin-top:4px;margin-bottom:16px;background:var(--card);border-radius:14px;padding:12px 14px;border:1px solid var(--border)">
     <div style="font-size:10px;color:var(--gold);font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:10px" id="mc-sum-label">Resumen mes</div>
@@ -7669,64 +7664,11 @@ function ctaVacOverview(year,data){
 function ctaVacOverviewText(v,year){
   var lines=['Vac. '+year+': '+v.used+' / '+v.annualDays+' d · '+v.remaining+' pendientes'];
   Object.keys(v.carry).sort().forEach(function(y){
-    var r=v.carry[y];lines.push('Arrastre '+y+': '+r.used+(r.days===null?' d (saldo sin configurar)':' / '+r.days+' d · '+(r.remaining>=0?r.remaining+' pendientes':(-r.remaining)+' por encima del saldo')));
+    var r=v.carry[y];lines.push('Arrastre '+y+': '+r.used+(r.days===null?' d disfrutados':' / '+r.days+' d · '+(r.remaining>=0?r.remaining+' pendientes':(-r.remaining)+' por encima del saldo')));
   });
   if(v.creditedMinutes>0)lines.push('Abono al contador (no trabajo): '+_mcFmtH(v.creditedMinutes));
-  if(v.unknown)lines.push(v.unknown+' día(s) de arrastre sin horas conocidas: configura el saldo.');
+  if(v.unknown)lines.push(v.unknown+' día(s) sin horario: abono estimado de 8 h/día.');
   return lines.join('\n');
-}
-async function ctaVacConfigure(year){
-  var cfg=ctaVacSettings(year);
-  var a=prompt('Días de vacaciones propios de '+year+' (no incluye arrastre):',String(cfg.annualDays));
-  if(a===null)return;
-  if(!/^\d+$/.test(a.trim())||+a<0||+a>366){alert('Introduce entre 0 y 366 días.');return;}
-  cfg.annualDays=+a;
-  var y=prompt('Año de origen del arrastre. Deja en blanco si solo quieres actualizar las vacaciones propias.',String(year-1));
-  if(y===null)return;
-  if(y.trim()!==''){
-    var orig=Number(y);if(!/^\d{4}$/.test(y.trim())||orig<1900||orig>=year){alert('El origen debe ser un año anterior a '+year+'.');return;}
-    var old=cfg.carry[orig]||{days:0,fallbackMinutes:480};
-    var n=prompt('Días pendientes de '+orig+' que se pueden disfrutar en '+year+':',String(old.days));
-    if(n===null)return;
-    if(!/^\d+$/.test(n.trim())||+n>366){alert('Introduce entre 0 y 366 días.');return;}
-    var h=prompt('Horas de abono por día de arrastre SIN horas en el TRYP. Si tiene horario, se usarán sus horas; se puede ajustar cada día. Introduce 0 para no abonar horas sin horario.',CTAVac.formatMinutes(old.fallbackMinutes));
-    if(h===null)return;
-    var mins=CTAVac.parseHours(h);if(mins===null||!Number.isFinite(mins)){alert('Introduce horas válidas, ejemplo 8:00 o 0:00.');return;}
-    cfg.carry[orig]={days:+n,fallbackMinutes:mins};
-  }
-  try{await CTAStorage.setItem('cta_vac_settings_'+year,JSON.stringify(cfg));}catch(e){alert('No se pudo guardar: '+e.message);return;}
-  if(typeof mcRender==='function')mcRender();
-  if(typeof window.renderOperativa==='function')window.renderOperativa();
-}
-async function ctaVacBulk(){
-  var year=_mcYear,month=_MC_MONTHS[_mcMonth],raw=CTAStorage.getItem('cta_ed_'+year);
-  var data=ctaVacData(year),md=data[month]||{};
-  var y=prompt('¿A qué año de origen pertenecen las vacaciones? (Usa '+year+' para quitar el arrastre.)',String(year-1));
-  if(y===null)return;
-  var orig=Number(y);if(!/^\d{4}$/.test(y.trim())||orig<1900||orig>year){alert('Año incorrecto.');return;}
-  var field=prompt('Indica los días de '+_MC_NAMES[_mcMonth]+' que ya están marcados como vacaciones (ej. 2-7, 9-14). Solo cambiará el año de origen, nunca el horario.','');
-  if(field===null||!field.trim())return;
-  var days=new Set(),max=new Date(year,_mcMonth+1,0).getDate(),valid=true;
-  field.split(',').forEach(function(part){var m=/^\s*(\d{1,2})(?:\s*-\s*(\d{1,2}))?\s*$/.exec(part);if(!m){valid=false;return;}var a=+m[1],b=m[2]?+m[2]:a;if(a<1||b<a||b>max){valid=false;return;}for(var d=a;d<=b;d++)days.add(d);});
-  if(!valid||!days.size){alert('Revisa los días introducidos.');return;}
-  var invalid=Array.from(days).filter(function(d){return !md[d]||md[d].tipo!=='vacaciones';});
-  if(invalid.length){alert('Estos días no están marcados como vacaciones: '+invalid.join(', ')+'. No se ha modificado nada.');return;}
-  Array.from(days).forEach(function(d){
-    var prev=md[d];md[d]=CTAVac.setOrigin(prev,year,orig,CTAVac.origin(prev,year)===orig?prev.vacCreditMinutes:null);
-  });
-  try{await CTAStorage.setItem('cta_ed_'+year,JSON.stringify(data),raw);}catch(e){alert('No se guardó: '+e.message);return;}
-  mcRender();if(typeof window.renderOperativa==='function')window.renderOperativa();
-}
-function ctaVacSyncEditor(tipo,year,dayObj){
-  var section=document.getElementById('mc-edit-vac');
-  if(!section)return;
-  section.style.display=tipo==='vacaciones'?'block':'none';
-  var inp=document.getElementById('mc-vac-origin'),hrs=document.getElementById('mc-vac-hours');
-  if(dayObj){inp.value=CTAVac.origin(dayObj,year);inp.max=year;hrs.value=Number.isInteger(dayObj.vacCreditMinutes)?CTAVac.formatMinutes(dayObj.vacCreditMinutes):'';}
-  var past=Number(inp.value)<year;
-  document.getElementById('mc-vac-hours-wrap').style.display=past?'block':'none';
-  var cfg=ctaVacSettings(year),rec=cfg.carry[Number(inp.value)];
-  document.getElementById('mc-vac-default').textContent=rec?'Si está vacío: horario TRYP o '+CTAVac.formatMinutes(rec.fallbackMinutes)+' h si no hay horario.':'Si está vacío: horario TRYP; sin horario, 0 h hasta configurar el arrastre.';
 }
 var _mcNavLock=false;
 function _mcGo(dir){
@@ -7855,7 +7797,7 @@ function mcRenderWeeks(){
     var pCount=totalTypes.indexOf(pDay.tipo)>=0?pEff:0;
     week.mins+=pCount;
     if(!week.start)week.start=prevDay;
-    week.days.push({d:prevDay,tipo:pDay.tipo,mins:pCount,other:true});
+    week.days.push({d:prevDay,tipo:CTAVac.isCarry(pDay,prevDay.getFullYear())?'vacaciones_anterior':pDay.tipo,mins:pCount,other:true});
   }
 
   for(var d=1;d<=daysInMonth;d++){
@@ -7868,7 +7810,7 @@ function mcRenderWeeks(){
     var counted=totalTypes.indexOf(dayObj.tipo)>=0?eff:0;
     week.mins+=counted;
     week.end=date;
-    week.days.push({d:date,tipo:dayObj.tipo,mins:counted});
+    week.days.push({d:date,tipo:CTAVac.isCarry(dayObj,_mcYear)?'vacaciones_anterior':dayObj.tipo,mins:counted});
     if(dow===6){
       weeks.push(week);
       week={mins:0,days:[],start:null,end:null};
@@ -7886,7 +7828,7 @@ function mcRenderWeeks(){
         var nCounted=totalTypes.indexOf(nDayObj.tipo)>=0?nEff:0;
         week.mins+=nCounted;
         week.end=nDate;
-        week.days.push({d:nDate,tipo:nDayObj.tipo,mins:nCounted,other:true});
+        week.days.push({d:nDate,tipo:CTAVac.isCarry(nDayObj,nextYear)?'vacaciones_anterior':nDayObj.tipo,mins:nCounted,other:true});
       }
       weeks.push(week);
       week={mins:0,days:[],start:null,end:null};
@@ -7894,7 +7836,7 @@ function mcRenderWeeks(){
   }
 
   var html='';
-  var TIPO_ICO2={trabajado:'⚙️',festivo:'🎉',hl:'🤝',vacaciones:'🏖️',baja:'🏥',rm:'🔄',libre:'',curso:'📚',permiso:'✋'};
+  var TIPO_ICO2={trabajado:'⚙️',festivo:'🎉',hl:'🤝',vacaciones:'🏖️',vacaciones_anterior:'↩️🏖️',baja:'🏥',rm:'🔄',libre:'',curso:'📚',permiso:'✋'};
   weeks.forEach(function(w,i){
     var startLbl=w.start.getDate()+' '+MNAMES_SHORT[w.start.getMonth()];
     var endLbl=w.end.getDate()+' '+MNAMES_SHORT[w.end.getMonth()];
@@ -8104,7 +8046,7 @@ function mcEditDay(day,e){
   var title=dname+' '+day+' '+_MC_NAMES[_mcMonth];
   document.getElementById('mc-edit-title').textContent=title;
   // Mark current tipo — if day has perenDur, select perentorias btn
-  var displayTipo=(dayObj.perenDur&&dayObj.perenDur!=='0:00')?(dayObj.perenTipo||'perentorias'):(dayObj.hfunDur&&dayObj.hfunDur!=='0:00')?'hfun':(dayObj.hlParcial?'hl':dayObj.tipo);
+  var displayTipo=(dayObj.perenDur&&dayObj.perenDur!=='0:00')?(dayObj.perenTipo||'perentorias'):(dayObj.hfunDur&&dayObj.hfunDur!=='0:00')?'hfun':(dayObj.hlParcial?'hl':CTAVac.isCarry(dayObj,_mcEditYear)?'vacaciones_anterior':dayObj.tipo);
   document.querySelectorAll('.mc-tipo-btn').forEach(function(b){
     b.classList.toggle('sel',b.dataset.tipo===displayTipo);
   });
@@ -8141,7 +8083,6 @@ function mcEditDay(day,e){
   } else {
     showTimesEl.style.display='none';showPerenEl.style.display='none';if(showHfunEl)showHfunEl.style.display='none';if(showHlEl)showHlEl.style.display='none';
   }
-  ctaVacSyncEditor(displayTipo,_mcEditYear,dayObj);
   document.getElementById('mc-edit-bg').style.display='block';
   setTimeout(function(){document.getElementById('mc-edit-panel').classList.add('open');},10);
 }
@@ -8152,7 +8093,9 @@ function mcEditClose(){
 async function mcEditSave(){
   var tipo=document.querySelector('.mc-tipo-btn.sel');
   if(!tipo)return;
-  var tipoVal=tipo.dataset.tipo;
+  var selectedTipo=tipo.dataset.tipo;
+  var carrySelected=selectedTipo==='vacaciones_anterior';
+  var tipoVal=carrySelected?'vacaciones':selectedTipo;
   var e1='',s1='',e2='',s2='';
   if(tipoVal==='trabajado'||tipoVal==='curso'||tipoVal==='permiso'){
     e1=document.getElementById('mc-edit-e1').value.trim();
@@ -8165,15 +8108,10 @@ async function mcEditSave(){
   var ue;try{ue=raw?JSON.parse(raw):{};}catch(er){ue={};}
   if(!ue[month])ue[month]={};
   var existingDay=ue[month][day]||{};
-  var vacOrigin=year,vacMinutes=null;
-  if(tipoVal==='vacaciones'){
-    vacOrigin=Number(document.getElementById('mc-vac-origin').value);
-    if(!Number.isInteger(vacOrigin)||vacOrigin<1900||vacOrigin>year){alert('Indica un año de origen válido.');return;}
-    if(vacOrigin<year){
-      vacMinutes=CTAVac.parseHours(document.getElementById('mc-vac-hours').value);
-      if(vacMinutes!==null&&!Number.isFinite(vacMinutes)){alert('Indica horas válidas, ejemplo 8:00 o deja en blanco.');return;}
-    }
-  }
+  // Un único selector: conservar un arrastre existente; para uno nuevo,
+  // asignar automáticamente el ejercicio inmediatamente anterior.
+  var vacOrigin=carrySelected?(CTAVac.isCarry(existingDay,year)?CTAVac.origin(existingDay,year):year-1):year;
+  var vacMinutes=carrySelected&&CTAVac.isCarry(existingDay,year)?existingDay.vacCreditMinutes:null;
   if(tipoVal==='perentorias'||tipoVal==='cp'){
     // Overlay on existing day: keep shift, add perenDur
     var perenTxt=document.getElementById('mc-peren-total').value.trim()||'0:00';
@@ -8284,7 +8222,6 @@ function mcTipoSel(btn){
   document.querySelectorAll('.mc-tipo-btn').forEach(function(b){b.classList.remove('sel');});
   btn.classList.add('sel');
   var v=btn.dataset.tipo;
-  ctaVacSyncEditor(v,_mcEditYear);
   var showTimes=document.getElementById('mc-edit-times');
   var showPeren=document.getElementById('mc-edit-peren');
   var showHfun=document.getElementById('mc-edit-hfun');
@@ -8371,6 +8308,7 @@ CTAStorage.onDOMReady(function(){
   <div class="mc-tipo-grid" id="mc-tipo-grid">
     <button class="mc-tipo-btn" data-tipo="trabajado" onclick="mcTipoSel(this)"><span class="t-ico">⚙️</span><span class="t-lbl">Trabajado</span></button>
     <button class="mc-tipo-btn" data-tipo="vacaciones" onclick="mcTipoSel(this)"><span class="t-ico">🏖️</span><span class="t-lbl">Vacaciones</span></button>
+    <button class="mc-tipo-btn" data-tipo="vacaciones_anterior" onclick="mcTipoSel(this)"><span class="t-ico">↩️🏖️</span><span class="t-lbl">Vacaciones<br>año anterior</span></button>
     <button class="mc-tipo-btn" data-tipo="festivo" onclick="mcTipoSel(this)"><span class="t-ico">🎉</span><span class="t-lbl">Festivo</span></button>
     <button class="mc-tipo-btn" data-tipo="baja" onclick="mcTipoSel(this)"><span class="t-ico">🏥</span><span class="t-lbl">Baja</span></button>
     <button class="mc-tipo-btn" data-tipo="perentorias" onclick="mcTipoSel(this)"><span class="t-ico">⏱️</span><span class="t-lbl">+ Perentorias</span></button>
@@ -8381,16 +8319,6 @@ CTAStorage.onDOMReady(function(){
     <button class="mc-tipo-btn" data-tipo="curso" onclick="mcTipoSel(this)"><span class="t-ico">📚</span><span class="t-lbl">Curso</span></button>
     <button class="mc-tipo-btn" data-tipo="hl" onclick="mcTipoSel(this)"><span class="t-ico">🤝</span><span class="t-lbl">HL</span></button>
     <button class="mc-tipo-btn" data-tipo="permiso" onclick="mcTipoSel(this)"><span class="t-ico">✋</span><span class="t-lbl">Permiso</span></button>
-  </div>
-  <div id="mc-edit-vac" style="display:none;background:rgba(74,222,128,.07);border:1px solid rgba(74,222,128,.25);border-radius:12px;padding:10px;margin-bottom:12px">
-    <label for="mc-vac-origin" style="font-size:12px;font-weight:700;color:#4ade80">Año al que corresponden las vacaciones</label>
-    <input id="mc-vac-origin" type="number" min="1900" step="1" oninput="ctaVacSyncEditor('vacaciones',_mcEditYear)" style="display:block;width:100%;margin-top:5px;background:#1f2d47;border:1px solid rgba(74,222,128,.35);border-radius:8px;padding:7px;color:var(--white);font-size:15px">
-    <div id="mc-vac-hours-wrap" style="display:none;margin-top:8px">
-      <label for="mc-vac-hours" style="font-size:11px;color:var(--white)">Abono al contador (hh:mm), opcional</label>
-      <input id="mc-vac-hours" type="text" inputmode="decimal" placeholder="Automático" style="display:block;width:100%;margin-top:4px;background:#1f2d47;border:1px solid var(--border);border-radius:8px;padding:7px;color:var(--white)">
-      <div id="mc-vac-default" style="font-size:10px;color:var(--gray);margin-top:4px"></div>
-    </div>
-    <div style="font-size:10px;color:var(--gray);margin-top:6px">Si el año es anterior, no consume vacaciones de este año. El abono es una compensación del contador, no horas trabajadas.</div>
   </div>
   <div class="mc-edit-hl" id="mc-edit-hl" style="display:none;margin-bottom:12px">
     <div style="display:flex;gap:8px;margin-bottom:10px">

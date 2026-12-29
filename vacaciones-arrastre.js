@@ -1,5 +1,5 @@
 /* CTA: vacaciones por ejercicio de devengo; los días siguen siendo "vacaciones".
-   El abono de arrastre es separado del trabajo y configurable por el empleado. */
+   El abono de arrastre es separado del trabajo; horario real o estimación de 8h. */
 (function(root,factory){
   var api=factory();
   if(typeof module==='object'&&module.exports)module.exports=api;
@@ -35,7 +35,7 @@
     if(manual!==null)return manual;
     var actual=dayMinutes(day);if(actual>0)return actual;
     var rec=(cfg&&cfg.carry||{})[origin(day,year)];
-    return rec?rec.fallbackMinutes:0; // sin horas ni saldo configurado, no inventar horas
+    return rec?rec.fallbackMinutes:480; // misma estimación de 8h/día ya usada por CTA
   }
   function summary(data,year,cfg,override){
     cfg=settings(cfg,year);var current=0,carry={},creditedMinutes=0,unknown=0;
