@@ -161,7 +161,7 @@
 </script>
 <script id="cta-build-guard">
 (function(){
-  var BUILD="20270101-pdf-companeros-v7";
+  var BUILD="20270101-pdf-companeros-v8";
   try{
     var u=new URL(location.href);
     if((location.protocol==="https:"||location.protocol==="http:") &&
@@ -8833,7 +8833,7 @@ function importarGrupoDesdePlantilla(){
 // Códigos de ausencia que en el Excel de grupo vienen anotados entre paréntesis.
 // Si la celda trae horas, se conservan: para la pantalla oculta de horas todo día
 // con entrada/salida cuenta, aunque lleve MA, !, festivo, HL, baja, etc.
-var _CODIGOS_AUSENCIA_GRUPO=['B0','B1','B2','B4','B6','AC','ACI','EXC','V','V-','V+','MA','FM','FY','RM','HL','HLP','H6','AL','BP','BL','PP','NH'];
+var _CODIGOS_AUSENCIA_GRUPO=['B0','B1','B2','B4','B6','AC','ACI','EXC','V','V-','V+','MA','FM','FY','RM','HL','HLP','HV','H6','AL','BP','BL','PP','NH'];
 function _tipoAusenciaGrupoDesdeTexto(texto){
   var t=String(texto||'').toUpperCase();
   var notas=(t.match(/\(([^)]+)\)/g)||[]).map(function(n){return n.replace(/[()]/g,'').trim();});
@@ -9626,7 +9626,7 @@ function _tieneMarcaNoCambiableCambio(t){
   var bloquea={
     V:1,VAC:1,VACACION:1,VACACIONES:1,
     MA:1,FM:1,FY:1,B0:1,EXC:1,BAJA:1,
-    HL:1,HLP:1,FESTIVO:1,FT:1,
+    HL:1,HLP:1,HV:1,FESTIVO:1,FT:1,
     RM:1,CURSO:1,H6:1,HFUN:1,NH:1,BP:1,CP:1,PERMISO:1
   };
   for(var i=0;i<tokens.length;i++){if(bloquea[tokens[i]])return true;}
@@ -9636,6 +9636,7 @@ function _tieneMarcaNoCambiableCambio(t){
 function _turnoGrupoOperativo(t){
   if(!t||!t.e1||!t.s1)return false;
   if(_esTipoNoTrabaja(t.tipo))return false;
+  if(t.disponibilidadNoConfirmada||t.noVieneInterrogacion||/[!?]/.test(String(t.rawGrupo||'')))return false;
   if(_turnoGrupoTieneMarcaNoOperativa(t))return false;
   return true;
 }
@@ -9686,7 +9687,7 @@ function _turnoGrupoTieneMarcaNoOperativa(t){
     V:1,VAC:1,VACACION:1,VACACIONES:1,'V-':1,'V+':1,
     MA:1,FM:1,FY:1,EXC:1,BAJA:1,
     B0:1,B1:1,B2:1,B4:1,B6:1,AC:1,ACI:1,
-    HL:1,HLP:1,FESTIVO:1,FT:1,
+    HL:1,HLP:1,HV:1,FESTIVO:1,FT:1,
     RM:1,CURSO:1,H6:1,HFUN:1,NH:1,BP:1,CP:1,PERMISO:1
   };
   for(var i=0;i<tokens.length;i++){if(bloquea[tokens[i]])return true;}
@@ -18743,7 +18744,7 @@ body:has(#login-screen[style*="display: flex"]) #bottom-nav{
 <script>(function(){const b=document.getElementById('cta-radar-open'),d=document.getElementById('cta-radar-dialog'),f=document.getElementById('cta-radar-frame'),c=document.getElementById('cta-radar-close');if(!b||!d||!f||!c)return;b.addEventListener('click',function(){f.src='radar.html?v=20261225-6';d.showModal()});c.addEventListener('click',function(){d.close()});d.addEventListener('close',function(){f.removeAttribute('src')});})();</script>
 
 
-<script src="cta-pdf-20270101-v1/cta-published-roster-v5.js?v=7"></script>
+<script src="cta-pdf-20270101-v1/cta-published-roster-v8.js?v=8"></script>
 </body>
 </html>
 
