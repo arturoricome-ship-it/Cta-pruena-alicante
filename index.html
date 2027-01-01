@@ -161,7 +161,7 @@
 </script>
 <script id="cta-build-guard">
 (function(){
-  var BUILD="20270101-pdf-companeros-v2";
+  var BUILD="20270101-pdf-companeros-v3";
   try{
     var u=new URL(location.href);
     if((location.protocol==="https:"||location.protocol==="http:") &&
@@ -5005,6 +5005,11 @@ document.getElementById("btn-logout").addEventListener("click",function(){
     <button id="btn-vista-horas" class="calc-small-btn" onclick="toggleVistaHoras()">🕐 Vista por horas</button>
     <input type="file" id="grupo-file-input" accept=".xlsx" style="display:none" onchange="procesarGrupoXlsx(this.files[0])">
   </div>
+  <div id="cta-comp-sector" role="group" aria-label="Colectivo de compañeros" style="display:flex;align-items:center;justify-content:center;gap:5px;margin:2px 0 5px">
+    <button type="button" class="calc-small-btn active" data-comp-sector="AMBOS" aria-pressed="true" onclick="ctaSetCompSector('AMBOS')" style="flex:1;font-size:10px;padding:4px 8px">Ambos</button>
+    <button type="button" class="calc-small-btn" data-comp-sector="RAMPA" aria-pressed="false" onclick="ctaSetCompSector('RAMPA')" style="flex:1;font-size:10px;padding:4px 8px">Rampa</button>
+    <button type="button" class="calc-small-btn" data-comp-sector="PAX" aria-pressed="false" onclick="ctaSetCompSector('PAX')" style="flex:1;font-size:10px;padding:4px 8px">PAX</button>
+  </div>
   <div id="grupo-panel"></div>
   <div id="grupo-timeline"></div>
   <div class="grupo-import-wrap" id="grupo-import-hint" style="display:none">
@@ -9815,7 +9820,23 @@ function guardarCambioTurnoCompartido(year,monthKey,day,dayObj){
   });
 }
 
+var _ctaCompSector='AMBOS';
+function ctaCompSectorDisponible(){return typeof _ctaPdfUsaManual==='function'&&!_ctaPdfUsaManual();}
+function ctaUpdateCompSector(){
+  var container=document.getElementById('cta-comp-sector');if(!container)return;
+  var enabled=ctaCompSectorDisponible();container.style.display=enabled?'flex':'none';
+  container.querySelectorAll('[data-comp-sector]').forEach(function(b){var active=b.dataset.compSector===_ctaCompSector;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
+}
+function ctaSetCompSector(sector){
+  if(['AMBOS','RAMPA','PAX'].indexOf(sector)<0||!ctaCompSectorDisponible())return;
+  _ctaCompSector=sector;ctaUpdateCompSector();refrescarCompanerosPanel(window._grupoOffsetDias||0,false);
+}
+function ctaCompSectorCoincide(emp){
+  if(!ctaCompSectorDisponible()||_ctaCompSector==='AMBOS')return true;
+  return String(emp.categoria||'').toUpperCase().indexOf(_ctaCompSector+' · ')===0;
+}
 function renderCompanerosDia(offsetDias,toggleIfOpen){
+  ctaUpdateCompSector();
   var panel=document.getElementById('grupo-panel');
   var tlPanel=document.getElementById('grupo-timeline');
   if(tlPanel)tlPanel.classList.remove('open');
@@ -9847,7 +9868,7 @@ function renderCompanerosDia(offsetDias,toggleIfOpen){
   }
   var fechaISOGrupo=_fechaISOPlantilla(target);
   empleados=empleados.filter(function(emp){
-    return !_estaExcluidoPlantilla(emp.nombre||emp.nomina,fechaISOGrupo);
+    return ctaCompSectorCoincide(emp)&&!_estaExcluidoPlantilla(emp.nombre||emp.nomina,fechaISOGrupo);
   });
 
   if(!empleados.length){
@@ -10121,7 +10142,7 @@ function _buildCompanerosTimelineData(offsetDias){
   }
   var fechaISOGrupo=_fechaISOPlantilla(target);
   empleados=empleados.filter(function(emp){
-    return !_estaExcluidoPlantilla(emp.nombre||emp.nomina,fechaISOGrupo);
+    return ctaCompSectorCoincide(emp)&&!_estaExcluidoPlantilla(emp.nombre||emp.nomina,fechaISOGrupo);
   });
 
   if(!empleados.length) return {error:'no-excel'};
@@ -10576,6 +10597,7 @@ function actualizarAlturaVuelosCompaneros(){
 }
 
 function renderCompanerosTimeline(offsetDias,toggleIfOpen){
+  ctaUpdateCompSector();
   var wrap=document.getElementById('grupo-timeline');
   var listPanel=document.getElementById('grupo-panel');
   if(listPanel)listPanel.classList.remove('open');
