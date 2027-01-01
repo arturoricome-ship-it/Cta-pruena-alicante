@@ -161,7 +161,7 @@
 </script>
 <script id="cta-build-guard">
 (function(){
-  var BUILD="20270101-pdf-companeros-v3";
+  var BUILD="20270101-pdf-companeros-v4";
   try{
     var u=new URL(location.href);
     if((location.protocol==="https:"||location.protocol==="http:") &&
@@ -4992,12 +4992,13 @@ document.getElementById("btn-logout").addEventListener("click",function(){
   </div>
   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px">
     <div class="calc-title" style="margin:0">Compañeros por día</div>
-    <button id="btn-toda-plantilla2" class="calc-small-btn" onclick="toggleTodaPlantilla()" style="font-size:10px;padding:4px 10px">👥 Toda la plantilla</button>
+    <button id="btn-toda-plantilla2" class="calc-small-btn" onclick="toggleTodaPlantilla()" style="font-size:10px;padding:4px 10px">👥 Todo el día</button>
   </div>
-  <div class="calc-sub">Consulta los turnos publicados y los cambios compartidos.</div><div style="background:rgba(96,165,250,.07);border:1px solid rgba(96,165,250,.2);border-radius:8px;padding:5px 8px;margin:4px 0 6px"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><span id="cta-pdf-roster-status" style="font-size:10px;color:var(--gray);line-height:1.35">PDF automáticos · pendiente de consulta</span><div style="display:flex;gap:4px"><button type="button" class="calc-small-btn" id="cta-pdf-roster-mode" onclick="_ctaPdfToggleManual()" aria-pressed="false" style="font-size:10px;padding:3px 6px">📥 Usar Excel manual</button><button type="button" class="calc-small-btn" id="cta-pdf-roster-refresh" onclick="_ctaPdfForceRefresh()" title="Volver a consultar PDF publicados" style="padding:3px 6px">↻</button></div></div><details id="cta-pdf-roster-errors" hidden style="font-size:10px;color:var(--gray)"></details></div>
+  <div class="calc-sub">Todos los horarios del día por defecto. Los filtros de coincidencia y «En turno» son opcionales.</div><div style="background:rgba(96,165,250,.07);border:1px solid rgba(96,165,250,.2);border-radius:8px;padding:5px 8px;margin:4px 0 6px"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><span id="cta-pdf-roster-status" style="font-size:10px;color:var(--gray);line-height:1.35">PDF automáticos · pendiente de consulta</span><div style="display:flex;gap:4px"><button type="button" class="calc-small-btn" id="cta-pdf-roster-mode" onclick="_ctaPdfToggleManual()" aria-pressed="false" style="font-size:10px;padding:3px 6px">📥 Usar Excel manual</button><button type="button" class="calc-small-btn" id="cta-pdf-roster-refresh" onclick="_ctaPdfForceRefresh()" title="Volver a consultar PDF publicados" style="padding:3px 6px">↻</button></div></div><details id="cta-pdf-roster-errors" hidden style="font-size:10px;color:var(--gray)"></details></div>
   <div class="calc-btn-row">
     <button class="calc-small-btn" id="btn-import-grupo" onclick="importarGrupo()">📥 Importar</button>
     <button class="calc-small-btn" id="btn-gestionar-grupo" onclick="gestionarImportacionesCompaneros()" title="Borrar una importación equivocada">🧹 Gestionar</button>
+    <button class="calc-small-btn" id="btn-coinciden-comp" onclick="ctaCompSetScope('coincide')" aria-pressed="false">Coinciden conmigo</button>
     <button class="calc-small-btn" id="btn-mismo-turno" onclick="filtrarMismoTurno()">🎯 Mismo turno</button>
     <button class="calc-small-btn" id="btn-en-turno" onclick="filtrarEnTurno()">⚡ En turno</button>
     <button id="btn-sort-salida" onclick="toggleSortSalida()" title="Ordenar por próxima salida" style="background:rgba(200,168,75,.12);border:1px solid rgba(200,168,75,.3);border-radius:8px;padding:5px 9px;cursor:pointer;font-size:13px;line-height:1">⇅</button>
@@ -9273,7 +9274,7 @@ function navToFolderByName(searchTerm){
 }
 function verCompanerosHoy(){
   window._grupoOffsetDias=0;
-  if(typeof window._grupoMostrarTodaPlantilla!=='boolean')window._grupoMostrarTodaPlantilla=false;
+  ctaCompSetScope('day',false);
   if(typeof logActividad==='function')logActividad('ver_companeros');
   // Always render, never toggle — reset open state first
   var gp=document.getElementById('grupo-panel');
@@ -9286,16 +9287,23 @@ function verCompanerosHoy(){
 function moverCompanerosDia(delta){
   if(typeof window._grupoOffsetDias!=='number')window._grupoOffsetDias=0;
   window._grupoOffsetDias+=delta;
+  if(window._grupoOffsetDias!==0&&_enTurnoMode)ctaCompSetScope('day',false);
   refrescarCompanerosPanel(window._grupoOffsetDias,false);
 }
 
-function toggleTodaPlantilla(){
+function ctaCompSetScope(mode,render){
+  window._grupoMostrarTodaPlantilla=mode!=='coincide'&&mode!=='same';
+  _mismoTurnoMode=mode==='same';
+  _enTurnoMode=mode==='now';
   var b=document.getElementById('btn-toda-plantilla2');
-  if(b)b.classList.toggle('active',!window._grupoMostrarTodaPlantilla);
-  window._grupoMostrarTodaPlantilla=!window._grupoMostrarTodaPlantilla;
-  if(typeof window._grupoOffsetDias!=='number')window._grupoOffsetDias=0;
-  refrescarCompanerosPanel(window._grupoOffsetDias,false);
+  if(b){b.classList.toggle('active',mode==='day');b.textContent=mode==='day'?'👥 Todo el día':'👥 Ver todo el día';b.setAttribute('aria-pressed',String(mode==='day'));}
+  var c=document.getElementById('btn-coinciden-comp');if(c){c.classList.toggle('active',mode==='coincide');c.setAttribute('aria-pressed',String(mode==='coincide'));}
+  var s=document.getElementById('btn-mismo-turno');if(s){s.classList.toggle('active',_mismoTurnoMode);s.setAttribute('aria-pressed',String(_mismoTurnoMode));}
+  var e=document.getElementById('btn-en-turno');if(e){e.classList.toggle('active',_enTurnoMode);e.setAttribute('aria-pressed',String(_enTurnoMode));}
+  if(render!==false)refrescarCompanerosPanel(window._grupoOffsetDias||0,false);
 }
+function toggleTodaPlantilla(){ctaCompSetScope('day');}
+function ctaCompScopeLabel(){var s=typeof _ctaCompSector!=='undefined'&&ctaCompSectorDisponible()&&_ctaCompSector!=='AMBOS'?' · '+(_ctaCompSector==='RAMPA'?'Rampa':'PAX'):'';return (_enTurnoMode?'En turno ahora':_mismoTurnoMode?'Mismo turno':window._grupoMostrarTodaPlantilla?'Todo el día':'Coinciden conmigo')+s;}
 
 function formateaFechaGrupo(baseDate,offsetDias){
   var d=new Date(baseDate.getTime());
@@ -9829,7 +9837,7 @@ function ctaUpdateCompSector(){
 }
 function ctaSetCompSector(sector){
   if(['AMBOS','RAMPA','PAX'].indexOf(sector)<0||!ctaCompSectorDisponible())return;
-  _ctaCompSector=sector;ctaUpdateCompSector();refrescarCompanerosPanel(window._grupoOffsetDias||0,false);
+  _ctaCompSector=sector;ctaUpdateCompSector();ctaCompSetScope('day');
 }
 function ctaCompSectorCoincide(emp){
   if(!ctaCompSectorDisponible()||_ctaCompSector==='AMBOS')return true;
@@ -10021,7 +10029,7 @@ function renderCompanerosDia(offsetDias,toggleIfOpen){
 
   var myHorario=(myDay&&myDay.e1)?(myDay.e1+'→'+myDay.s1+(myDay.e2?' / '+myDay.e2+'→'+myDay.s2:'')):'—';
   var html='<div class="grupo-header-sticky">'+navHtml;
-  html+='<div class="grupo-title">👥 '+(modoToda?'Toda la plantilla':'Coincidencias')+' · '+coinciden.length+'</div>';
+  html+='<div class="grupo-title">👥 '+ctaCompScopeLabel()+' · '+coinciden.length+'</div>';
   if(myDay&&myDay.e1){
     html+='<div class="grupo-item" style="opacity:.6"><div class="grupo-solapamiento" style="background:var(--gold)"></div><div class="grupo-nombre" style="color:var(--gold);font-size:12px">Tú</div><div class="grupo-horario" style="color:var(--gold)">'+myHorario+'</div></div>';
   } else {
@@ -10748,7 +10756,7 @@ function renderCompanerosTimeline(offsetDias,toggleIfOpen){
   }
 
   var html=navHtml
-    +'<div class="grupo-title">👥 '+(data.modoToda?'Toda la plantilla':'Coincidencias')+' · '+coinciden.length+'</div>'
+    +'<div class="grupo-title">👥 '+ctaCompScopeLabel()+' · '+coinciden.length+'</div>'
     +'<div class="grupo-tl-hint">👉 Desliza para ver las 24h'+(esDiaActual?' · línea roja = ahora':'')+'</div>'
     +'<div class="grupo-tl-body" style="--tl-name-w:'+nameColW+'px">'
       +'<div class="grupo-tl-sticky-head">'
@@ -10884,13 +10892,7 @@ var _hideTachados=false;
 window._showExcl=false;
 window._sortBySalida=false;
 
-function filtrarEnTurno(){
-  _enTurnoMode=!_enTurnoMode;
-  var btn=document.getElementById('btn-en-turno');
-  if(btn)btn.classList.toggle('active',_enTurnoMode);
-  window._grupoOffsetDias=window._grupoOffsetDias||0;
-  refrescarCompanerosPanel(window._grupoOffsetDias);
-}
+function filtrarEnTurno(){ctaCompSetScope(_enTurnoMode?'day':'now');}
 
 
 function opResTab(tab){
@@ -10913,13 +10915,7 @@ function toggleSortSalida(){
   refrescarCompanerosPanel(window._grupoOffsetDias||0);
 }
 var _mismoTurnoMode=false;
-function filtrarMismoTurno(){
-  _mismoTurnoMode=!_mismoTurnoMode;
-  var btn=document.getElementById('btn-mismo-turno');
-  if(btn)btn.classList.toggle('active',_mismoTurnoMode);
-  window._grupoOffsetDias=window._grupoOffsetDias||0;
-  refrescarCompanerosPanel(window._grupoOffsetDias);
-}
+function filtrarMismoTurno(){ctaCompSetScope(_mismoTurnoMode?'day':'same');}
 
 function buildHorarioHtml(c){
   // Build horario string with individual spans for each time, exit times get id for blinking
@@ -18747,7 +18743,7 @@ body:has(#login-screen[style*="display: flex"]) #bottom-nav{
 <script>(function(){const b=document.getElementById('cta-radar-open'),d=document.getElementById('cta-radar-dialog'),f=document.getElementById('cta-radar-frame'),c=document.getElementById('cta-radar-close');if(!b||!d||!f||!c)return;b.addEventListener('click',function(){f.src='radar.html?v=20261225-6';d.showModal()});c.addEventListener('click',function(){d.close()});d.addEventListener('close',function(){f.removeAttribute('src')});})();</script>
 
 
-<script src="cta-pdf-20270101-v1/cta-published-roster.js?v=2"></script>
+<script src="cta-pdf-20270101-v1/cta-published-roster-v4.js?v=4"></script>
 </body>
 </html>
 
