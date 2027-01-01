@@ -397,7 +397,7 @@ function showReviewEditor(card,r,target){
 function manualDocReview(container,f,target){
  const key=R.manualDocumentKey(f.source),existing=loadManual()[key]||[];
  const label=make('div',R.documentHint(f.source),'color:#fbbf24;font-size:10px');container.appendChild(label);
- if(f.error)container.appendChild(make('div',f.error.includes('escaneada')?'No se ha encontrado texto legible en el cuadrante.':'No se pudo interpretar con seguridad.','color:#fbbf24'));
+ if(f.error){const http=String(f.error).match(/HTTP (\d{3})/);const reason=http?'Drive no ha entregado el PDF (HTTP '+http[1]+'). Puedes abrir el original y reintentar.':/abort|tiempo agotado|failed to fetch|network/i.test(f.error)?'No se pudo completar la descarga o lectura a tiempo.':'No se pudo interpretar con seguridad.';container.appendChild(make('div',f.error.includes('escaneada')?'No se ha encontrado texto legible en el cuadrante.':reason,'color:#fbbf24'));}
  for(const v of existing){
    const line=make('div',prettyDate(v.date)+' · '+v.name+' · '+(v.off?'Sin turno':v.values.filter(Boolean).join(' – ')), 'margin:5px 0;color:#a7f3d0');
    line.appendChild(makeButton('Quitar corrección local',()=>{if(storeManual(key,existing.filter(x=>x!==v))){reviewEditing=false;updateBar(target);renderCurrent(root._grupoOffsetDias||0);}}));container.appendChild(line);
@@ -449,7 +449,7 @@ function updateBar(target,pending=false){
  const dates=reviewScope==='month'?Array.from({length:new Date(target.getFullYear(),target.getMonth()+1,0).getDate()},(_,i)=>new Date(target.getFullYear(),target.getMonth(),i+1)):[target];
  for(let date of dates){const day=loader.day(date);if(!day)continue;for(let r of day.map.values()){if(['unknown','blank'].includes(r.state)&&matchingSector(r))rows.push(r);}}
  let pendingRows=rows.filter(r=>!reviews[R.reviewKey(r)]).length;
- detail.appendChild(make('div',rows.length?pendingRows+' incidencias pendientes · '+(rows.length-pendingRows)+' revisadas':'Sin incidencias en este alcance','font-weight:600;margin:6px 0;color:'+(pendingRows?'#fbbf24':'#4ade80')));
+ detail.appendChild(make('div',rows.length?pendingRows+' incidencias pendientes · '+(rows.length-pendingRows)+' revisadas':d.errors.length?'Hay PDF sin leer; aún no se pueden evaluar todas las celdas':'Sin incidencias en este alcance','font-weight:600;margin:6px 0;color:'+(pendingRows||d.errors.length?'#fbbf24':'#4ade80')));
  if(d.errors.length){const folderErrors=d.errors.filter(x=>!String(x).includes('(PDF no interpretable)'));for(const err of folderErrors)detail.appendChild(make('div',err,'color:#fbbf24'));if(d.documents.some(x=>!x.input))detail.appendChild(make('div','Hay archivos no interpretados: comprueba la lista PDF leídos. No se asignan fechas inventadas.','color:#fbbf24'));}
  const list=make('div',null,'max-height:360px;overflow:auto;overscroll-behavior:contain');
  for(const r of rows){
