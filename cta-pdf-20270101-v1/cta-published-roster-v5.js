@@ -492,7 +492,7 @@ root._ctaPdfMapParaDia=function(target,identity=false){
  if(!permittedSession())return identity?null:{};
  let day=effectiveDay(loader.day(target),target),old=effectiveDay(loader.day(R.prev(target)),R.prev(target));
  // For the view, never silently pull a different year's month from the legacy import.
- if(!day&&!old)return identity?null:{};
+ if(!day)return identity?null:{}; // Never show only yesterday's overnight shift while today's PDFs are loading.
  if(identity&&!(day?.map.size||old?.map.size))return null;
  return R.createMap(day,old,target,formatNombre);
 };
