@@ -1,0 +1,370 @@
+
+/* Parsing and validation of group shifts; no network, no external stores. */
+(function(root){
+'use strict';
+const MONTHS=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const ABBR=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const signature=s=>norm(s).split(/\s+/).sort().join(' ');
+const allowed=new Set();
+function limitFor(){return[0,152]}
+function parseCell(raw){
+ const s=String(raw??'').trim(), ts=[...s.matchAll(/\b(\d{1,2}):(\d{2})\b/g)], arr=[];
+ let bad='';
+ for(const m of ts){let h=+m[1],mi=+m[2];if(h>23||mi>59||mi%15){bad='Hora inválida o no múltiplo de 15 min';break}let v=h*4+mi/15;if(arr.length&&v<arr.at(-1))v+=96;arr.push(v);}
+ const note=norm(s.replace(/\b\d{1,2}:\d{2}\b/g,' ')), dl=/^(dl|libre|descanso|dia libre)$/.test(note),flag=/[!?]/.test(s);
+ const absence=/^(v|vacaciones|b\d*|baja|hl|hlp|h6|ma|fm|fy|rm|al|ac|aci|exc|bp|bl|pp|nh)(\s+[a-z0-9]+)*$/.test(note);
+ const parts=[];if(ts.length&&![2,4].includes(arr.length))bad='Número de horas incorrecto';if(!bad)for(let i=0;i<arr.length;i+=2){if(arr[i+1]<=arr[i]||arr[i+1]>152){bad='Tramo inválido';break}parts.push([arr[i],arr[i+1]])}
+ if(!s)return{raw,kind:'blank',parts:[],locked:true,dl:false};
+ if(s==='SIN TURNO (CONFIRMADO)')return{raw,kind:'blank',parts:[],locked:true,dl:false,pdfConfirmed:true};
+ if(flag||dl||absence){return{raw,kind:dl?'dl':flag?'flag':'absence',parts,locked:true,dl,bad};}
+ if(bad||!parts.length||note)return{raw,kind:'unknown',parts:[],locked:true,dl:false,bad:bad||'Celda no reconocida'};
+ return{raw,kind:'work',parts,locked:false,dl:false};
+}
+const api={parseCell,limitFor,norm,allowed,signature};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.CTAParser=api;
+})(typeof self!=='undefined'?self:globalThis);
+
+/* PDF roster import: coordinates and actual table row boxes, no OCR or guessing. */
+(function(root){
+'use strict';
+const months=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const date=(y,m,d)=>{let t=new Date(Date.UTC(y,m,d));if(t.getUTCMonth()!==m||t.getUTCDate()!==d)throw Error('Fecha inválida: '+d+'/'+(m+1)+'/'+y);return {key:t.toISOString().slice(0,10),serial:t.getTime()/86400000,day:d}};
+function parsePages(pages,P,filename){
+ const allDates=new Map(), people=new Map(),notes=[],fdTypes=new Set();
+ for(const {items,rects,pageNumber} of pages){
+   const t=items.filter(x=>x.str?.trim()).map(x=>({s:x.str.trim(),x:x.transform[4],y:x.transform[5],w:x.width,h:x.height,cx:x.transform[4]+x.width/2,cy:x.transform[5]+x.height/2}));
+   const distinct=(a)=>[...new Set(a)];
+   const headers=t.filter(x=>norm(x.s)==='nomina').sort((a,b)=>b.y-a.y);
+   if(!headers.length)throw Error('Página '+pageNumber+': no se encontró tabla Nómina/Empleado. Si es escaneada, exporta a PDF con texto o Excel.');
+   for(let hi=0;hi<headers.length;hi++){
+     const header=headers[hi],lower=hi+1<headers.length?headers[hi+1].y+headers[hi+1].h:0;
+     const near=(a,b)=>Math.abs(a-b)<=Math.max(1.5,header.h*0.4);
+     const nameHead=t.find(x=>norm(x.s)==='empleado'&&near(x.y,header.y)&&x.cx>header.cx);
+     if(!nameHead)throw Error('Página '+pageNumber+': columna Empleado no identificada.');
+     let cols=t.filter(x=>near(x.y,header.y)&&x.cx>nameHead.cx&&/^[LMXJVSD]\s*\d{1,2}$/i.test(x.s)).sort((a,b)=>a.cx-b.cx);
+     let weekly=false, dates=[];
+     if(cols.length){
+       const titles=t.filter(x=>x.y>headers[0].y&&/calendario\s+(?:de\s+)?(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+20\d{2}/i.test(x.s));
+       let period=distinct(titles.map(x=>norm(x.s).match(/calendario\s+(?:de\s+)?([a-z]+)\s+(20\d{2})/).slice(1).join(' ')));
+       if(period.length!==1)throw Error('Página '+pageNumber+': mes y año no inequívocos.');
+       let [m,y]=period[0].split(' '),month=months.indexOf(m);if(month<0)throw Error('Mes no reconocido.');
+       dates=cols.map(x=>date(+y,month,+x.s.match(/\d+/)[0]));
+     }else{
+       weekly=true;
+       cols=t.filter(x=>x.cx>nameHead.cx&&x.y<header.y&&x.y>header.y-header.h*4&&/^\d{2}\/\d{2}\/20\d{2}$/.test(x.s)).sort((a,b)=>a.cx-b.cx);
+       dates=cols.map(x=>{let [d,m,y]=x.s.split('/').map(Number);return date(y,m-1,d)});
+     }
+     if(!cols.length||dates.some((d,i)=>i>0&&d.serial!==dates[i-1].serial+1))throw Error('Página '+pageNumber+': las fechas están ausentes, repetidas o no son consecutivas.');
+     let gap=cols.length>1?Math.min(...cols.slice(1).map((x,i)=>x.cx-cols[i].cx)):0;
+     if(!gap)throw Error('Página '+pageNumber+': no se puede delimitar una única columna.');
+     const left=cols[0].cx-gap/2,right=cols.at(-1).cx+gap/2;
+     const ids=t.filter(x=>x.y<header.y&&x.y>lower&&x.cx<nameHead.cx&&Math.abs(x.cx-header.cx)<header.w*0.55+5&&/^\d{4,9}$/.test(x.s)).sort((a,b)=>b.y-a.y);
+     if(!ids.length)throw Error('Página '+pageNumber+': no se localizaron nóminas en el cuadrante.');
+     const labels=t.filter(x=>x.y>ids[0].y&&x.y<header.y+header.h*5&&/\b(?:fd|ftp|fijis|fijos)\b/i.test(x.s));
+     if(labels.some(x=>/\bFD\b/i.test(x.s)))fdTypes.add('fd');
+     if(labels.some(x=>/\bFTP\b|\bFIJIS\b|\bFIJOS\b/i.test(x.s)))fdTypes.add('other');
+     for(const d of dates)allDates.set(d.key,d);
+     let boxes=[];
+     for(let k=0;k<ids.length;k++){
+       let id=ids[k],cand=rects.filter(a=>a.length===4&&a[0]<=id.x+0.5&&a[2]>=id.x+id.w-0.5&&a[1]<=id.y+0.2&&a[3]>=id.y+id.h-0.5&&a[3]-a[1]>=id.h&&a[3]-a[1]<Math.max(80,id.h*8)&&!ids.some(other=>other!==id&&other.cy>a[1]&&other.cy<a[3]));
+       // The ID cell rectangle covers the actual row, including centred multi-line shifts.
+       cand.sort((a,b)=>(a[2]-a[0])-(b[2]-b[0])||((b[3]-b[1])-(a[3]-a[1])));
+       if(!cand.length)throw Error('Página '+pageNumber+': no se pudieron delimitar las filas con seguridad.');
+       let [x0,bot,x1,top]=cand[0];
+       if(boxes.some(b=>Math.min(top,b.top)-Math.max(bot,b.bot)>1.3))throw Error('Página '+pageNumber+': las filas se solapan en la extracción.');
+       let nameItems=t.filter(x=>x.cy>bot&&x.cy<=top&&x.x>id.x+id.w-1&&x.x<left-1&&x.cx<left&&x!==id&&!/^\d+$/.test(x.s)).sort((a,b)=>b.y-a.y||a.x-b.x);
+       if(!nameItems.length)throw Error('Página '+pageNumber+': falta el nombre de una nómina.');
+       let name=nameItems.map(x=>x.s).join(' ');
+       boxes.push({id:id.s,name,bot,top});
+       let raw=cols.map(c=>[]);
+       for(let x of t){
+          if(x.cy<=bot||x.cy>top||x.cx<left||x.cx>=right)continue;
+          let ci=cols.reduce((best,c,i)=>Math.abs(c.cx-x.cx)<Math.abs(cols[best].cx-x.cx)?i:best,0);
+          raw[ci].push(x);
+       }
+       let cells=raw.map((rr,j)=>{
+          rr.sort((a,b)=>b.y-a.y||a.x-b.x);
+          let ss=rr.map(x=>x.s), rawText=ss.join('\n');
+          if(weekly){
+            // Weekly splits are printed in two miniature columns, read each top-to-bottom.
+            let times=rr.filter(x=>/^\d{1,2}:\d{2}$/.test(x.s));
+            if(times.length===4&&Math.max(...times.map(x=>x.cx))-Math.min(...times.map(x=>x.cx))>gap*0.25){
+              times.sort((a,b)=>Math.abs(a.cx-b.cx)>gap*0.12?a.cx-b.cx:b.y-a.y);
+              ss=times.map(x=>x.s).concat(rr.filter(x=>!times.includes(x)).map(x=>x.s));
+              rawText=ss.join('\n');
+            }
+          }
+          if(weekly){
+            // Printed hour totals at bottom are not punches. Keep absence code, never invent a shift from a total.
+            let times=ss.filter(s=>/\b\d{1,2}:\d{2}\b/.test(s)),summary=ss.filter(s=>/^\d+(?:[.,]\d+)?(?:\s*\([A-Za-z0-9, ]+\))?$/.test(s)),others=ss.filter(s=>!summary.includes(s));
+            if(summary.length&&times.length){ss=others.concat(summary.flatMap(s=>s.match(/\([A-Za-z0-9, ]+\)/g)||[]));}
+            else if(summary.length){ss=others.concat(summary.map(s=>s.replace(/^\d+(?:[.,]\d+)?\s*(?=\()/,'').trim()));}
+          }
+          let clean=ss.join('\n'),c=P.parseCell(clean);
+          // Keep the PDF source text available even when printed hour totals are stripped.
+          c.pdfRaw=rawText;
+          if(weekly&&c.kind==='work'){
+            const totals=rr.filter(x=>/^\d+(?:[.,]\d+)?$/.test(x.s)).map(x=>Number(x.s.replace(',','.')));
+            const actual=c.parts.reduce((n,[a,b])=>n+(b-a)/4,0);
+            if(totals.length===1&&Math.abs(totals[0]-actual)>0.01)c={...c,kind:'unknown',parts:[],locked:true,bad:'El total impreso no coincide con los tramos'};
+          }
+          // Empty printed cells are protected but not inferred as rest; deliberately keep ambiguity visible.
+          if(!clean)c={raw:'',kind:'blank',parts:[],locked:true,dl:false,bad:'Sin horario impreso'};
+          if(c.kind==='unknown'||c.bad)notes.push({page:pageNumber,id:id.s,date:dates[j].key,raw:rawText});
+          return c;
+       });
+       let p=people.get(id.s);
+       if(!p){p={id:id.s,name,extended:P.allowed.has(P.signature(name)),limit:P.limitFor(name),map:new Map()};people.set(id.s,p);}else if(P.signature(p.name)!==P.signature(name))throw Error('Identidad no coincide entre páginas.');
+       dates.forEach((d,i)=>{if(p.map.has(d.key))throw Error('Nómina y fecha repetidas entre tablas; no se puede elegir automáticamente.');p.map.set(d.key,cells[i]);});
+     }
+     // Ensure every schedule token in the table has a row; a dropped punch is not silently allowed.
+     const bottom=Math.min(...boxes.map(b=>b.bot)),top=Math.max(...boxes.map(b=>b.top));
+     for(const x of t.filter(x=>x.cx>=left&&x.cx<right&&x.cy>=bottom&&x.cy<=top&&/^(?:\d{1,2}:\d{2}|DL|\([A-Z0-9]+\))$/i.test(x.s))){
+       if(!boxes.some(b=>x.cy>b.bot&&x.cy<=b.top))throw Error('Página '+pageNumber+': hay horarios fuera de las filas identificadas.');
+     }
+   }
+ }
+ const dates=[...allDates.values()].sort((a,b)=>a.serial-b.serial).map((d,i)=>({...d,col:i+2}));
+ if(!people.size||!dates.length)throw Error('No se han extraído turnos.');
+ if(dates.some((d,i)=>i&&d.serial!==dates[i-1].serial+1))throw Error('El PDF contiene periodos no consecutivos; importa cada periodo por separado.');
+ const employees=[...people.values()].map((p,i)=>{let {map,...e}=p;return {...e,row:i+2,sheet:'Cuadrante PDF',cells:dates.map(d=>map.get(d.key)||{raw:'',kind:'unknown',parts:[],locked:true,dl:false,bad:'Fecha no presente para esta nómina'})}});
+ return {filename,sheet:'Cuadrante PDF',title:'Calendario '+months[new Date(dates[0].serial*86400000).getUTCMonth()]+' '+dates[0].key.slice(0,4),dates,employees,isFD:fdTypes.size===1&&fdTypes.has('fd'),pdf:true,pdfNotes:notes,pdfPages:pages.length};
+}
+async function loadPages(pdfjs,data){
+ const task=pdfjs.getDocument({data:new Uint8Array(data),disableFontFace:true,useSystemFonts:false,isEvalSupported:false,enableXfa:false,stopAtErrors:true});
+ let doc;
+ try{doc=await task.promise;let out=[];
+ if(doc.numPages>80)throw Error('PDF demasiado grande: divide el archivo por colectivos o periodos.');
+ for(let pageNumber=1;pageNumber<=doc.numPages;pageNumber++){const page=await doc.getPage(pageNumber);const tc=await page.getTextContent(),op=await page.getOperatorList();const rects=[];let matrix=[1,0,0,1,0,0],stack=[];
+ function mult(a,b){return [a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];}
+ for(let i=0;i<op.fnArray.length;i++){let f=op.fnArray[i],a=op.argsArray[i];if(f===pdfjs.OPS.save)stack.push(matrix.slice());else if(f===pdfjs.OPS.restore)matrix=stack.pop()||[1,0,0,1,0,0];else if(f===pdfjs.OPS.transform&&a?.length===6)matrix=mult(matrix,a);else if(f===pdfjs.OPS.constructPath&&a?.[2]){let [x0,y0,x1,y1]=Array.from(a[2]),pts=[[x0,y0],[x0,y1],[x1,y0],[x1,y1]].map(([x,y])=>[matrix[0]*x+matrix[2]*y+matrix[4],matrix[1]*x+matrix[3]*y+matrix[5]]);rects.push([Math.min(...pts.map(p=>p[0])),Math.min(...pts.map(p=>p[1])),Math.max(...pts.map(p=>p[0])),Math.max(...pts.map(p=>p[1]))]);}}out.push({items:tc.items,rects,pageNumber});}
+ return out;
+ }finally{if(doc)await doc.destroy();else await task.destroy();}
+}
+const api={parsePages,loadPages};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.CTAPDF=api;
+})(typeof self!=='undefined'?self:globalThis);
+/* CTA pruebas: read published schedules directly from the existing Drive folders.
+   No persistent roster, no uploads, no writes to shared change service. */
+(function(root){
+'use strict';
+const DAY=86400000,monthNames=['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+const MONTH_TTL=120000;
+const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
+const num=s=>String(s??'').trim().replace(/\.0+$/,'').replace(/^0+(?=\d)/,'');
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const prev=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate()-1);
+const monthKey=d=>iso(d).slice(0,7);
+const format=t=>String(Math.floor(((t%96)+96)%96/4)).padStart(2,'0')+':'+String(((t%4)+4)%4*15).padStart(2,'0');
+const safeName=s=>typeof s==='string'&&s.length>2&&s.length<150&&/^[\p{L}\p{M}\s,.'’\-]+$/u.test(s);
+function category(source,input){
+ const n=norm(source.name),sector=source.sector==='PAX'?'PAX':'Rampa';
+ let contract=source.contract==='FIJIS'?'FIJIS':source.contract==='FTP'?'FTP':'FD/Eventuales';
+ if(source.contract==='FD'&&/\bFTP\b/.test(n)&&!/\bFD\b|\bFDS\b|EVENTUAL/.test(n))contract='FTP · Cambios';
+ let role=/SUPERVIS|\bSUP\b/.test(n)?'Supervisores':/AGT(?:ES?)?\.?\s*JEFE|AGENTES?\s*JEFE/.test(n)?'Agentes jefe':/JEFES?\s+DE\s+SERVICIO|\bJS\b/.test(n)?'Jefes de servicio':/OPERARI|AGSAS/.test(n)?'Operarios':/AGENTES?|ADMVOS|ADMINISTRATIVOS/.test(n)?'Agentes':'';
+ return sector+' · '+contract+(role?' · '+role:'');
+}
+function toTurno(cell){
+ if(!cell)return {state:'unknown',reason:'Dato no publicado'};
+ if(cell.kind==='dl'||cell.kind==='absence'||(cell.kind==='flag'&&root.CTAParser&&['dl','absence'].includes(root.CTAParser.parseCell(String(cell.raw||'').replace(/[!?]/g,'')).kind)))return {state:'ok',turn:{tipo:'libre',e1:'',s1:'',e2:'',s2:'',ausencia:true}};
+ if(cell.kind==='blank')return {state:'blank',reason:'Celda sin horario impreso'};
+ if(cell.bad||cell.kind==='unknown')return {state:'unknown',reason:'Horario o código no inequívoco'};
+ let p=cell.parts||[];
+ if(cell.kind==='flag'&&!p.length)return {state:'unknown',reason:'Marcación sin horas confirmadas'};
+ // Dates/times are read from the PDF itself, not the filename or upload date.
+ if(!p.length||p.length>2||p.some(([a,b])=>!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<=a||a>=96&&p[0][0]>=96||b>152)||p.length===2&&p[1][0]<p[0][1])return {state:'unknown',reason:'Tramos no interpretables'};
+ let raw=String(cell.raw||'');
+ let t={tipo:'trabajado',e1:format(p[0][0]),s1:format(p[0][1]),e2:p[1]?format(p[1][0]):'',s2:p[1]?format(p[1][1]):'',disponibilidadNoConfirmada:raw.includes('!'),noVieneInterrogacion:raw.includes('?')};
+ // No reason for leave is published from the PDF, only the operational availability.
+ return {state:'ok',turn:t};
+}
+const turnKey=t=>JSON.stringify([t.tipo,t.e1,t.s1,t.e2,t.s2,!!t.disponibilidadNoConfirmada,!!t.noVieneInterrogacion]);
+function dayRecords(results,key){
+ let map=new Map(),countFiles=0,groups=new Set(),mismatches=0;
+ for(const f of results){
+   const input=f.input;if(!input)continue;
+   const d=input.dates.findIndex(x=>x.key===key);if(d<0)continue;
+   countFiles++;groups.add(f.source.sector+' '+f.source.contract);
+   for(const e of input.employees){
+     if(!safeName(e.name)||!/^\d{4,9}$/.test(e.id)){mismatches++;continue;}
+     const id=num(e.id),v=toTurno(e.cells[d]);
+     const item={id,nomina:e.id,official:e.name,category:category(f.source,input),source:f.source,state:v.state,turn:v.turn,reason:v.reason};
+     if(!map.has(id)){map.set(id,item);continue;}
+     const old=map.get(id);
+     if(norm(old.official)!==norm(item.official)){map.set(id,{...old,state:'unknown',turn:null,reason:'Identidad no coincide'});continue;}
+     if(old.state==='ok'&&item.state==='ok'&&turnKey(old.turn)===turnKey(item.turn))continue;
+     // Distinct revisions in the same sector/contract: use the last published
+     // schedule only when it is a later file covering the exact same date.
+     // Different groups or equal timestamps are ambiguous, not guessed.
+     const ot=Date.parse(old.source.modifiedTime||''),nt=Date.parse(item.source.modifiedTime||'');
+     if(old.source.sector===item.source.sector&&old.source.contract===item.source.contract&&old.category===item.category&&Number.isFinite(ot)&&Number.isFinite(nt)&&ot!==nt){
+       if(nt>ot)map.set(id,item);
+       continue;
+     }
+     map.set(id,{...old,state:'unknown',turn:null,reason:'Distintos PDF con datos incompatibles'});
+   }
+ }
+ return {map,files:countFiles,groups:[...groups],mismatches};
+}
+function createMap(day,oldDay,target,formatName){
+ let map={},entries=new Map(),todayKey=monthNames[target.getMonth()],yesterday=prev(target),yesterdayKey=monthNames[yesterday.getMonth()];
+ for(const [which,record,date] of [[1,day,target],[0,oldDay,yesterday]]){
+  if(!record)continue;
+  for(const [id,r] of record.map){
+    let x=entries.get(id);
+    if(!x){x={nomina:r.nomina,nombre:formatName(r.official),nombreOficial:r.official,categoria:r.category,meses:{},_pdf:true,esFIJI:r.category.includes('FIJIS')};x.meses[todayKey]={};if(yesterdayKey!==todayKey)x.meses[yesterdayKey]={};entries.set(id,x);}
+    if(which){x.categoria=r.category;x.nombreOficial=r.official;}
+    if(r.state==='ok')x.meses[monthNames[date.getMonth()]][date.getDate()]=r.turn;
+    else if(r.state==='unknown')x.meses[monthNames[date.getMonth()]][date.getDate()]={tipo:'sin_dato',e1:'',s1:'',e2:'',s2:'',disponibilidadNoConfirmada:true};
+  }
+ }
+ let count={};for(const x of entries.values()){let k=norm(x.nombre);count[k]=(count[k]||0)+1;}
+ for(const [id,x] of entries){x._pdfAlias=x.nombre;x._pdfUniqueDisplay=count[norm(x.nombre)]===1;if(!x._pdfUniqueDisplay){let a=x.nombreOficial.split(',');x.nombre=a.length===2?a[1].trim()+' '+a[0].trim():x.nombreOficial;}map[id]=x;}
+ return map;
+}
+function findChange(byDate,emp){
+ if(!byDate||!emp)return null;
+ const match=Object.keys(byDate).filter(k=>k.startsWith('NOMINA:')&&num(k.slice(7))===num(emp.nomina));
+ const unique=a=>[...new Set(a)];
+ let hits=unique(match.map(k=>byDate[k]));
+ if(hits.length===1)return hits[0];if(hits.length>1)return null;
+ const name=emp.nombreOficial||'',p=name.split(','),full=p.length===2?p[1].trim()+' '+p[0].trim():name;
+ const allowed=new Set([norm(name),norm(full),norm(emp.nombre)].filter(Boolean));
+ if(emp._pdfUniqueDisplay&&emp._pdfAlias)allowed.add(norm(emp._pdfAlias));
+ const candidates=Object.keys(byDate).filter(k=>k.startsWith('NOMBRE:')&&allowed.has(norm(k.slice(7)))).map(k=>byDate[k]).filter(c=>!c.nomina||!/^\d+$/.test(num(c.nomina))||num(c.nomina)===num(emp.nomina));
+ hits=unique(candidates);return hits.length===1?hits[0]:null;
+}
+function buildLoader({list,read,parse,rootId,monthIndex,yearIndex}){
+ let cache=new Map(),filesCache=new Map(),requests=new Map();
+ async function month(target,force=false){
+   const k=monthKey(target),old=cache.get(k);
+   if(requests.has(k))return requests.get(k);
+   if(old&&!force&&Date.now()-old.checked<MONTH_TTL)return old;
+   const req=(async()=>{
+    let errors=[],sources=[];
+    try{
+     const roots=await list(rootId,'application/vnd.google-apps.folder');
+     const collect=async(sector,hint)=>{
+       const group=roots.find(x=>norm(x.name).includes(hint));if(!group){errors.push(sector+': carpeta no encontrada');return;}
+       const types=await list(group.id,'application/vnd.google-apps.folder');
+       await Promise.all(['FIJIS','FTP','FD'].map(async contract=>{
+        try{
+         const folder=types.find(x=>contract==='FD'?/\bFD\b|EVENTUAL/.test(norm(x.name)):norm(x.name)===contract);
+         if(!folder){errors.push(sector+' '+contract+': carpeta no encontrada');return;}
+         const top=await list(folder.id);
+         const years=top.filter(x=>x.mimeType==='application/vnd.google-apps.folder'&&String(x.name).trim()===String(target.getFullYear()));
+         let pdfs=[];
+         for(const y of years){let children=await list(y.id);let months=children.filter(x=>x.mimeType==='application/vnd.google-apps.folder'&&monthIndex(x.name)===target.getMonth()+1);for(const m of months)pdfs.push(...(await list(m.id,'application/pdf')));
+           pdfs.push(...children.filter(x=>x.mimeType==='application/pdf'&&monthIndex(x.name)===target.getMonth()+1));
+         }
+         pdfs.push(...top.filter(x=>x.mimeType==='application/pdf'&&yearIndex(x.name)===target.getFullYear()&&monthIndex(x.name)===target.getMonth()+1));
+         const seen=new Set();for(const f of pdfs){if(f.mimeType!=='application/pdf'||seen.has(f.id))continue;seen.add(f.id);sources.push({...f,sector,contract});}
+        }catch(e){errors.push(sector+' '+contract+': no se pudo consultar la carpeta');}
+       }));
+     };
+     await Promise.all([collect('Rampa','RAMPA'),collect('PAX','ADMINISTRATIV')]);
+    }catch(e){errors.push('No se pudo consultar Drive');}
+    let results=[],idx=0;
+    async function worker(){for(;;){let i=idx++;if(i>=sources.length)return;let source=sources[i];try{let stamp=source.id+'|'+(source.modifiedTime||'');let input=filesCache.get(stamp);if(!input){input=await parse(await read(source),source);filesCache.set(stamp,input);}
+        results[i]={source,input};
+      }catch(e){errors.push(source.sector+' '+source.contract+': '+source.name+' (PDF no interpretable)');results[i]={source,input:null};}
+    }}
+    await Promise.all(Array.from({length:Math.min(3,sources.length)},worker));
+    const value={checked:Date.now(),results,errors,sources:sources.length};cache.set(k,value);
+    // Keep at most a small working window; no persistent roster cache.
+    if(cache.size>5){for(const key of cache.keys())if(key!==k&&cache.size>5)cache.delete(key);}
+    if(filesCache.size>100){const retained=new Set([...cache.values()].flatMap(x=>x.results.map(r=>r.source.id+'|'+(r.source.modifiedTime||''))));for(const key of filesCache.keys())if(!retained.has(key))filesCache.delete(key);}
+    return value;
+   })();requests.set(k,req);try{return await req;}finally{requests.delete(k);}
+ }
+ function day(target){const x=cache.get(monthKey(target));return x?{...dayRecords(x.results,iso(target)),errors:x.errors,checked:x.checked,sources:x.sources}:null;}
+ async function ensure(target,force=false){let y=prev(target);await Promise.all([month(target,force),...(monthKey(y)!==monthKey(target)?[month(y,force)]:[])]);return day(target);}
+ return {ensure,day,loading:d=>requests.has(monthKey(d)),clear(){cache.clear();filesCache.clear();}};
+}
+const api={category,toTurno,dayRecords,createMap,findChange,createLoader:buildLoader,iso,prev,monthKey};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.CTAPublishedRoster=api;
+})(typeof self!=='undefined'?self:globalThis);
+/* Bridge to CTA's existing read-only document API and shared-change overlay.
+   The original import and personal calendar remain untouched. */
+(function(root){
+'use strict';
+const base=new URL('./',document.currentScript.src),R=root.CTAPublishedRoster;
+let engine;
+function getEngine(){return engine??=(async()=>{
+  const lib=await import(new URL('pdf.min.mjs',base).href);
+  lib.GlobalWorkerOptions.workerSrc=new URL('pdf.worker.min.mjs',base).href;
+  return lib;
+})().catch(err=>{engine=null;throw err;});}
+let loader=R.createLoader({
+ rootId:ROOT_ID,
+ list:(id,mime)=>turnoChildren(id,mime),
+ monthIndex:turnoMonthIndex,yearIndex:turnoYear,
+ read:async source=>{
+   const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),30000);
+   try{const r=await fetch(DRIVE_API+'/files/'+encodeURIComponent(source.id)+'?alt=media&key='+encodeURIComponent(API_KEY),{cache:'no-store',signal:ctrl.signal});if(!r.ok)throw Error('HTTP '+r.status);const data=await r.arrayBuffer();if(data.byteLength>15000000)throw Error('PDF demasiado grande');const head=new Uint8Array(data.slice(0,5));if(String.fromCharCode(...head)!=='%PDF-')throw Error('Archivo no PDF');return data;}finally{clearTimeout(timeout);}
+ },
+ parse:async (data,source)=>CTAPDF.parsePages(await CTAPDF.loadPages(await getEngine(),data),CTAParser,source.name)
+});
+let manual=false,loadSeq=0,busy=false;
+function targetDate(offset){const now=new Date();now.setDate(now.getDate()+(Number(offset)||0));return now;}
+function isOpen(){const panel=document.getElementById('calc-panel');return panel&&panel.classList.contains('show');}
+function updateBar(target,pending=false){
+ const el=document.getElementById('cta-pdf-roster-status'),toggle=document.getElementById('cta-pdf-roster-mode'),refresh=document.getElementById('cta-pdf-roster-refresh'),errors=document.getElementById('cta-pdf-roster-errors');
+ if(!el)return;
+ toggle.textContent=manual?'📄 Usar PDF automáticos':'📥 Usar Excel manual';
+ refresh.disabled=manual||pending;toggle.setAttribute('aria-pressed',String(manual));errors.hidden=true;errors.textContent='';
+ if(manual){el.textContent='Excel importado manualmente · conserva la información local';el.style.color='var(--gray)';return;}
+ const d=loader.day(target);
+ if(!d){el.textContent=pending?'Leyendo turnos publicados en Drive…':'Buscando PDF para la fecha seleccionada…';el.style.color='var(--gray)';return;}
+ const vals=[...d.map.values()],verified=vals.filter(x=>x.state==='ok').length,doubts=vals.filter(x=>x.state==='unknown').length,unpub=vals.filter(x=>x.state==='blank').length;
+ const todayGroups=d.groups.length;
+ let parts=[d.files?d.files+' PDF para este día':'Sin PDF de turno para este día',todayGroups+' de 6 colectivos',verified+' registros verificados'];
+ if(doubts+d.mismatches)parts.push((doubts+d.mismatches)+' por revisar');
+ if(unpub)parts.push(unpub+' sin horario publicado');
+ if(d.errors.length)parts.push(d.errors.length+' PDF/carpetas sin leer');
+ if(pending)parts.push('actualizando…');
+ el.textContent=parts.join(' · ');
+ el.style.color=d.errors.length||doubts||d.mismatches||todayGroups<6?'#fbbf24':'#4ade80';
+ if(d.errors.length||doubts||d.mismatches){errors.hidden=false;const summary=document.createElement('summary');summary.textContent='Ver incidencias de lectura';errors.appendChild(summary);
+ const desc=document.createElement('div');desc.style.cssText='white-space:pre-line;font-size:10px;line-height:1.5;color:var(--gray);padding:4px 0';
+ const names=vals.filter(x=>x.state==='unknown').map(x=>x.official+': '+x.reason);if(d.mismatches)names.push(d.mismatches+' identidades no verificadas');
+ desc.textContent=[...d.errors,...names].join('\n')+'\nNo se contabilizan como presentes los horarios sin confirmar.';errors.appendChild(desc);}
+}
+function renderCurrent(offset){
+ if(!isOpen()||Number(root._grupoOffsetDias||0)!==Number(offset||0))return;
+ if(root._grupoVistaHoras)renderCompanerosTimeline(offset,false);else renderCompanerosDia(offset,false);
+}
+async function syncOffset(offset,force=false){
+ const target=targetDate(offset);
+ if(manual){updateBar(target);return;}
+ if(!isOpen())return;
+ // No new reads on the sign-in screen; use the existing authorised CTA session.
+ let session;try{session=_ctaSession();}catch(e){session=null;}
+ if(!session||!session.email){const el=document.getElementById('cta-pdf-roster-status');if(el)el.textContent='Inicia sesión para consultar turnos publicados.';return;}
+ const seq=++loadSeq;busy=true;updateBar(target,true);
+ try{
+  // Existing shared changes always remain the final overlay; no writes here.
+  const prior=R.prev(target);
+  if(typeof cargarCambiosTurnosCompartidos==='function'){cargarCambiosTurnosCompartidos(target.getFullYear(),false);if(prior.getFullYear()!==target.getFullYear())cargarCambiosTurnosCompartidos(prior.getFullYear(),false);}
+  await loader.ensure(target,force);
+ }catch(e){console.warn('Lectura de PDF de CTA no disponible');}
+ finally{if(seq===loadSeq){busy=false;if(Number(root._grupoOffsetDias||0)===Number(offset||0)){updateBar(target);renderCurrent(offset);}}}
+}
+root._ctaPdfMapParaDia=function(target,identity=false){
+ if(manual)return null;
+ let day=loader.day(target),old=loader.day(R.prev(target));
+ // For the view, never silently pull a different year's month from the legacy import.
+ if(!day&&!old)return identity?null:{};
+ if(identity&&!(day?.map.size||old?.map.size))return null;
+ return R.createMap(day,old,target,formatNombre);
+};
+root._ctaPdfSyncForOffset=syncOffset;
+root._ctaPdfUsaManual=()=>manual;
+root._ctaPdfToggleManual=function(){manual=!manual;let o=root._grupoOffsetDias||0;loadSeq++;busy=false;updateBar(targetDate(o));renderCurrent(o);if(!manual)syncOffset(o,false);};
+root._ctaPdfForceRefresh=function(){syncOffset(root._grupoOffsetDias||0,true);};
+root._ctaPdfFindCambio=R.findChange;
+root._ctaPdfEmptyMessage=function(){return manual?'📋 Importa el Excel del grupo primero':'📄 Consultando los PDF publicados. Si no existen para este día, puedes usar el Excel manual.';};
+setInterval(()=>{if(isOpen()&&!manual&&!busy)syncOffset(root._grupoOffsetDias||0,false);},120000);
+})(window);
