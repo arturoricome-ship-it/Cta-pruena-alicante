@@ -161,7 +161,7 @@
 </script>
 <script id="cta-build-guard">
 (function(){
-  var BUILD="20270101-pdf-companeros-v13";
+  var BUILD="20270101-pdf-companeros-v14";
   try{
     var u=new URL(location.href);
     if((location.protocol==="https:"||location.protocol==="http:") &&
@@ -18765,7 +18765,7 @@ body:has(#login-screen[style*="display: flex"]) #bottom-nav{
 
 
 <style id="cta-comp-compact-v9">
-#calc-panel.cta-comp-compact{top:max(18px,calc(env(safe-area-inset-top) + 10px))!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;padding:7px 10px 6px!important;display:flex;flex-direction:column;gap:4px;overflow:hidden}
+#calc-panel.cta-comp-compact{top:max(18px,calc(env(safe-area-inset-top) + 10px))!important;bottom:calc(var(--cta-comp-nav-height, calc(60px + env(safe-area-inset-bottom))) + 10px)!important;padding:7px 10px 8px!important;display:flex;flex-direction:column;gap:4px;overflow:hidden}
 #calc-panel.cta-comp-compact .cta-comp-head{display:flex;align-items:center;gap:5px;flex:0 0 auto;min-height:27px}
 #calc-panel.cta-comp-compact .cta-comp-head .calc-title{font-size:clamp(16px,4.2vw,21px)!important;letter-spacing:.35px!important;line-height:1!important;flex:1;min-width:0;margin:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #calc-panel.cta-comp-compact #cta-pdf-roster-badge{font:600 10px/1.1 'Outfit',sans-serif;color:var(--gray);white-space:nowrap;max-width:105px;overflow:hidden;text-overflow:ellipsis;height:24px;padding:0 4px;flex:none;border-color:rgba(148,163,184,.16);background:rgba(148,163,184,.04)}
@@ -18784,8 +18784,26 @@ body:has(#login-screen[style*="display: flex"]) #bottom-nav{
 #calc-panel.cta-comp-compact .cta-comp-doc-status{font-size:10px;line-height:1.3;padding:3px 1px;color:var(--gray)}
 #calc-panel.cta-comp-compact #cta-pdf-roster-errors[hidden]{display:none!important}
 #calc-panel.cta-comp-compact #grupo-panel.open,#calc-panel.cta-comp-compact #grupo-timeline.open{min-height:0;flex:1 1 0;max-height:none!important;margin-top:1px!important;padding-top:0!important}
+#calc-panel.cta-comp-compact #grupo-panel.open,#calc-panel.cta-comp-compact #grupo-timeline.open{padding-bottom:22px!important;scroll-padding-bottom:22px;box-sizing:border-box}
 #calc-panel.cta-comp-compact #btn-vista-horas{font-size:clamp(8.5px,2.4vw,11px)!important;white-space:normal!important;line-height:1.08!important;overflow-wrap:normal}
 </style>
+<script id="cta-comp-safe-bottom-v14">
+(function(){
+  function updateCompBottom(){
+    var panel=document.getElementById('calc-panel'),nav=document.getElementById('bottom-nav');
+    if(!panel||!nav)return;
+    var rect=nav.getBoundingClientRect(),display=getComputedStyle(nav).display;
+    panel.style.setProperty('--cta-comp-nav-height',(display==='none'?0:Math.ceil(rect.height))+'px');
+  }
+  function setup(){
+    updateCompBottom();
+    if(window.ResizeObserver){var nav=document.getElementById('bottom-nav');if(nav)new ResizeObserver(updateCompBottom).observe(nav);}
+    window.addEventListener('resize',updateCompBottom,{passive:true});
+    window.visualViewport&&window.visualViewport.addEventListener('resize',updateCompBottom,{passive:true});
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setup,{once:true});else setup();
+})();
+</script>
 <script src="cta-pdf-20270101-v1/cta-published-roster-v13.js?v=13"></script>
 </body>
 </html>
