@@ -291,6 +291,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.CTAP
 (function(root){
 'use strict';
 const base=new URL('./',document.currentScript.src),R=root.CTAPublishedRoster;
+function init(){
 let engine;
 function getEngine(){return engine??=(async()=>{
   const lib=await import(new URL('pdf.min.mjs',base).href);
@@ -373,4 +374,8 @@ root._ctaPdfForceRefresh=function(){syncOffset(root._grupoOffsetDias||0,true);};
 root._ctaPdfFindCambio=R.findChange;
 root._ctaPdfEmptyMessage=function(){return manual?'📋 Importa el Excel del grupo primero':'📄 Consultando los PDF publicados. Si no existen para este día, puedes usar el Excel manual.';};
 setInterval(()=>{if(isOpen()&&!manual&&!busy)syncOffset(root._grupoOffsetDias||0,false);},120000);
+}
+let attempts=0;
+function start(){if(root.__ctaStorageBooted&&typeof ROOT_ID!=='undefined'&&typeof turnoChildren==='function'){init();return;}if(++attempts<200)setTimeout(start,50);else{const el=document.getElementById('cta-pdf-roster-status');if(el)el.textContent='No se ha podido iniciar la lectura automática; recarga CTA.';}}
+start();
 })(window);
