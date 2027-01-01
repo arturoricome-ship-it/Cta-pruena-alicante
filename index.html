@@ -161,7 +161,7 @@
 </script>
 <script id="cta-build-guard">
 (function(){
-  var BUILD="20270101-test-docs-v1";
+  var BUILD="20270101-pdf-companeros-v1";
   try{
     var u=new URL(location.href);
     if((location.protocol==="https:"||location.protocol==="http:") &&
@@ -4994,7 +4994,7 @@ document.getElementById("btn-logout").addEventListener("click",function(){
     <div class="calc-title" style="margin:0">Compañeros por día</div>
     <button id="btn-toda-plantilla2" class="calc-small-btn" onclick="toggleTodaPlantilla()" style="font-size:10px;padding:4px 10px">👥 Toda la plantilla</button>
   </div>
-  <div class="calc-sub">Importa el Excel del grupo y consulta quién coincide contigo</div>
+  <div class="calc-sub">Consulta los turnos publicados y los cambios compartidos.</div><div style="background:rgba(96,165,250,.07);border:1px solid rgba(96,165,250,.2);border-radius:8px;padding:5px 8px;margin:4px 0 6px"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><span id="cta-pdf-roster-status" style="font-size:10px;color:var(--gray);line-height:1.35">PDF automáticos · pendiente de consulta</span><div style="display:flex;gap:4px"><button type="button" class="calc-small-btn" id="cta-pdf-roster-mode" onclick="_ctaPdfToggleManual()" aria-pressed="false" style="font-size:10px;padding:3px 6px">📥 Usar Excel manual</button><button type="button" class="calc-small-btn" id="cta-pdf-roster-refresh" onclick="_ctaPdfForceRefresh()" title="Volver a consultar PDF publicados" style="padding:3px 6px">↻</button></div></div><details id="cta-pdf-roster-errors" hidden style="font-size:10px;color:var(--gray)"></details></div>
   <div class="calc-btn-row">
     <button class="calc-small-btn" id="btn-import-grupo" onclick="importarGrupo()">📥 Importar</button>
     <button class="calc-small-btn" id="btn-gestionar-grupo" onclick="gestionarImportacionesCompaneros()" title="Borrar una importación equivocada">🧹 Gestionar</button>
@@ -9127,6 +9127,7 @@ function procesarGrupoXlsx(file,destino){
           hint.style.display='block';txt.style.color=diasDetectados<28?'#fbbf24':'#4ade80';txt.style.fontSize='11px';
           txt.textContent=msg;
         }
+        if(typeof _ctaPdfUsaManual==='function'&&!_ctaPdfUsaManual())_ctaPdfToggleManual();
         if(typeof logActividad==='function')logActividad('importar_companeros',etiqueta+' '+monthKey+(mesYaExistia?' acumulado':' añadido')+': +'+added+' nuevos, '+updated+' actualizados');
       }
     }catch(err){alert('Error al leer el Excel del grupo: '+err.message);}
@@ -9299,6 +9300,7 @@ function formateaFechaGrupo(baseDate,offsetDias){
 
 function normalizaCategoriaGrupo(cat){
   cat=String(cat||'General').trim();
+  if(/^(Rampa|PAX) · /.test(cat))return cat;
   if(/\bFDS?\b|FIJOS?\s+DISCONTINUOS?/i.test(cat))return 'FD';
   if(/AGENTES?\s*JEFE/i.test(cat))return 'Agentes Jefe';
   if(/SUPERVIS/i.test(cat))return 'Supervisores';
@@ -9568,6 +9570,7 @@ function _getCambioCompartidoEmpleado(emp,dateObj){
   var fecha=_fechaISOPlantilla(dateObj);
   var byFecha=(_CAMBIOS_TURNOS_COMPARTIDOS[year]||{})[fecha];
   if(!byFecha)return null;
+  if(emp._pdf&&typeof _ctaPdfFindCambio==='function')return _ctaPdfFindCambio(byFecha,emp);
   var keys=[];
   if(emp.nomina)keys.push('NOMINA:'+_normPlantillaNombre(emp.nomina));
   if(emp.nombre)keys.push('NOMBRE:'+_normPlantillaNombre(emp.nombre));
@@ -9747,7 +9750,9 @@ function _getMiEmpleadoGrupoActual(year,monthKey,day){
   var nominaMap={};
   try{nominaMap=JSON.parse(CTAStorage.getItem(_GRUPO_KEY+'_map')||'{}')||{};}catch(e){nominaMap={};}
   var sess=(typeof _ctaSession==='function')?_ctaSession():null;
-  var key=_identificarMiEmpleadoGrupo(nominaMap,sess);
+  var key=null;
+  try{if(typeof _ctaPdfMapParaDia==='function'&&_monthIndexFromKey(monthKey)>=0){var mapped=_ctaPdfMapParaDia(new Date(Number(year),_monthIndexFromKey(monthKey),Number(day)),true);if(mapped){key=_identificarMiEmpleadoGrupo(mapped,sess);if(key)nominaMap=mapped;}}}catch(e){}
+  if(!key)key=_identificarMiEmpleadoGrupo(nominaMap,sess);
   if(!key||!nominaMap[key])return null;
   var emp=nominaMap[key];
   var res={nomina:String(emp.nomina||key||'').trim(),nombre:emp.nombre||'',categoria:emp.categoria||''};
@@ -9829,14 +9834,15 @@ function renderCompanerosDia(offsetDias,toggleIfOpen){
   var day=target.getDate();
 
   // Get group data from flat map
-  var nominaMapHoy={};
-  try{nominaMapHoy=JSON.parse(CTAStorage.getItem(_GRUPO_KEY+'_map')||'{}')}catch(e){}
+  var nominaMapHoy=null;
+  try{if(typeof _ctaPdfMapParaDia==='function')nominaMapHoy=_ctaPdfMapParaDia(target);}catch(e){}
+  if(nominaMapHoy===null){nominaMapHoy={};try{nominaMapHoy=JSON.parse(CTAStorage.getItem(_GRUPO_KEY+'_map')||'{}')}catch(e){}}
   var empleados=[];
   for(var _nk in nominaMapHoy){
     if(nominaMapHoy.hasOwnProperty(_nk)){
       var _emp=nominaMapHoy[_nk];
       var _dias=(_emp.meses&&_emp.meses[monthKey])||null;
-      if(_dias)empleados.push({nomina:_emp.nomina,nombre:_emp.nombre,categoria:_emp.categoria,dias:_dias,meses:_emp.meses||{}});
+      if(_dias)empleados.push({nomina:_emp.nomina,nombre:_emp.nombre,categoria:_emp.categoria,dias:_dias,meses:_emp.meses||{},_pdf:_emp._pdf,nombreOficial:_emp.nombreOficial,_pdfAlias:_emp._pdfAlias,_pdfUniqueDisplay:_emp._pdfUniqueDisplay});
     }
   }
   var fechaISOGrupo=_fechaISOPlantilla(target);
@@ -9845,7 +9851,7 @@ function renderCompanerosDia(offsetDias,toggleIfOpen){
   });
 
   if(!empleados.length){
-    panel.innerHTML='<div class="grupo-empty">📋 Importa el Excel del grupo primero</div>';
+    panel.innerHTML=navHtml+'<div class="grupo-empty">'+(typeof _ctaPdfEmptyMessage==='function'?escH(_ctaPdfEmptyMessage()):'📋 Importa el Excel del grupo primero')+'</div>';
     panel.classList.add('open');return;
   }
 
@@ -10102,14 +10108,15 @@ function _buildCompanerosTimelineData(offsetDias){
   var monthKey=_GRUPO_MONTHS[target.getMonth()];
   var day=target.getDate();
 
-  var nominaMapHoy={};
-  try{nominaMapHoy=JSON.parse(CTAStorage.getItem(_GRUPO_KEY+'_map')||'{}')}catch(e){}
+  var nominaMapHoy=null;
+  try{if(typeof _ctaPdfMapParaDia==='function')nominaMapHoy=_ctaPdfMapParaDia(target);}catch(e){}
+  if(nominaMapHoy===null){nominaMapHoy={};try{nominaMapHoy=JSON.parse(CTAStorage.getItem(_GRUPO_KEY+'_map')||'{}')}catch(e){}}
   var empleados=[];
   for(var _nk in nominaMapHoy){
     if(nominaMapHoy.hasOwnProperty(_nk)){
       var _emp=nominaMapHoy[_nk];
       var _dias=(_emp.meses&&_emp.meses[monthKey])||null;
-      if(_dias)empleados.push({nomina:_emp.nomina,nombre:_emp.nombre,categoria:_emp.categoria,dias:_dias,meses:_emp.meses||{}});
+      if(_dias)empleados.push({nomina:_emp.nomina,nombre:_emp.nombre,categoria:_emp.categoria,dias:_dias,meses:_emp.meses||{},_pdf:_emp._pdf,nombreOficial:_emp.nombreOficial,_pdfAlias:_emp._pdfAlias,_pdfUniqueDisplay:_emp._pdfUniqueDisplay});
     }
   }
   var fechaISOGrupo=_fechaISOPlantilla(target);
@@ -10590,7 +10597,7 @@ function renderCompanerosTimeline(offsetDias,toggleIfOpen){
   var navHtml='<div class="grupo-nav"><button class="grupo-nav-btn" onclick="moverCompanerosDia(-1)">← Día anterior</button><div class="grupo-nav-date">'+formateaFechaGrupo(new Date(),offsetDias)+'</div><button class="grupo-nav-btn" onclick="moverCompanerosDia(1)">Día siguiente →</button></div>';
 
   var data=_buildCompanerosTimelineData(offsetDias);
-  if(data.error==='no-excel'){wrap.innerHTML='<div class="grupo-empty">📋 Importa el Excel del grupo primero</div>';wrap.classList.add('open');return;}
+  if(data.error==='no-excel'){wrap.innerHTML=navHtml+'<div class="grupo-empty">'+(typeof _ctaPdfEmptyMessage==='function'?escH(_ctaPdfEmptyMessage()):'📋 Importa el Excel del grupo primero')+'</div>';wrap.classList.add('open');return;}
   if(data.error==='no-turno'){wrap.innerHTML=navHtml+'<div class="grupo-empty">📅 No tienes turno ese día</div>';wrap.classList.add('open');return;}
   if(data.error==='no-match'){wrap.innerHTML=navHtml+'<div class="grupo-empty">'+(data.modoToda?'No hay nadie con turno ese día':'No coincides con nadie del grupo ese día')+'</div>';wrap.classList.add('open');return;}
 
@@ -10822,6 +10829,7 @@ setInterval(function(){
 function refrescarCompanerosPanel(offsetDias,toggleIfOpen){
   if(window._grupoVistaHoras)renderCompanerosTimeline(offsetDias,toggleIfOpen);
   else renderCompanerosDia(offsetDias,toggleIfOpen);
+  if(typeof _ctaPdfSyncForOffset==='function')_ctaPdfSyncForOffset(offsetDias,false);
 }
 
 function toggleVistaHoras(){
@@ -18716,6 +18724,8 @@ body:has(#login-screen[style*="display: flex"]) #bottom-nav{
 <dialog id="cta-radar-dialog" aria-label="Radar de Alicante, versión de pruebas"><div id="cta-radar-head"><span>Radar Alicante · CTA pruebas</span><button type="button" id="cta-radar-close" aria-label="Cerrar radar">×</button></div><iframe id="cta-radar-frame" title="Radar Alicante"></iframe></dialog>
 <script>(function(){const b=document.getElementById('cta-radar-open'),d=document.getElementById('cta-radar-dialog'),f=document.getElementById('cta-radar-frame'),c=document.getElementById('cta-radar-close');if(!b||!d||!f||!c)return;b.addEventListener('click',function(){f.src='radar.html?v=20261225-6';d.showModal()});c.addEventListener('click',function(){d.close()});d.addEventListener('close',function(){f.removeAttribute('src')});})();</script>
 
+
+<script src="cta-pdf-20270101-v1/cta-published-roster.js"></script>
 </body>
 </html>
 
