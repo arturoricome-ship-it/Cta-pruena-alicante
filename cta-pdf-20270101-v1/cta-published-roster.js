@@ -307,7 +307,13 @@ let loader=R.createLoader({
  },
  parse:async (data,source)=>CTAPDF.parsePages(await CTAPDF.loadPages(await getEngine(),data),CTAParser,source.name)
 });
-let manual=false,loadSeq=0,busy=false;
+let manual=false,loadSeq=0,busy=false,activeSession='';
+function permittedSession(){
+ let session;try{session=_ctaSession();}catch(e){session=null;}
+ const email=session&&session.email&&!session.modoPrueba&&session.email!=='prueba@cta.local'?String(session.email):'';
+ if(email!==activeSession){loader.clear();activeSession=email;}
+ return !!email;
+}
 function targetDate(offset){const now=new Date();now.setDate(now.getDate()+(Number(offset)||0));return now;}
 function isOpen(){const panel=document.getElementById('calc-panel');return panel&&panel.classList.contains('show');}
 function updateBar(target,pending=false){
@@ -341,8 +347,7 @@ async function syncOffset(offset,force=false){
  if(manual){updateBar(target);return;}
  if(!isOpen())return;
  // No new reads on the sign-in screen; use the existing authorised CTA session.
- let session;try{session=_ctaSession();}catch(e){session=null;}
- if(!session||!session.email){const el=document.getElementById('cta-pdf-roster-status');if(el)el.textContent='Inicia sesión para consultar turnos publicados.';return;}
+ if(!permittedSession()){const el=document.getElementById('cta-pdf-roster-status');if(el)el.textContent='Inicia sesión para consultar turnos publicados.';return;}
  const seq=++loadSeq;busy=true;updateBar(target,true);
  try{
   // Existing shared changes always remain the final overlay; no writes here.
@@ -354,6 +359,7 @@ async function syncOffset(offset,force=false){
 }
 root._ctaPdfMapParaDia=function(target,identity=false){
  if(manual)return null;
+ if(!permittedSession())return identity?null:{};
  let day=loader.day(target),old=loader.day(R.prev(target));
  // For the view, never silently pull a different year's month from the legacy import.
  if(!day&&!old)return identity?null:{};
