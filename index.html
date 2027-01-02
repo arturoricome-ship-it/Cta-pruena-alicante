@@ -4998,6 +4998,7 @@ document.getElementById("btn-logout").addEventListener("click",function(){
     <button type="button" class="calc-small-btn active" data-comp-sector="AMBOS" aria-pressed="true" onclick="ctaSetCompSector('AMBOS')">Ambos</button>
     <button type="button" class="calc-small-btn" data-comp-sector="RAMPA" aria-pressed="false" onclick="ctaSetCompSector('RAMPA')">Rampa</button>
     <button type="button" class="calc-small-btn" data-comp-sector="PAX" aria-pressed="false" onclick="ctaSetCompSector('PAX')">PAX</button>
+    <button type="button" class="calc-small-btn" id="cta-organizar-vuelos" hidden onclick="ctaOpenFlightPlanner()">✈ Organizar vuelos</button>
   </div>
   <div class="cta-comp-main" role="group" aria-label="Filtros de jornada">
     <button type="button" id="btn-toda-plantilla2" class="calc-small-btn active" onclick="toggleTodaPlantilla()" aria-pressed="true">Toda la plantilla</button>
@@ -9848,6 +9849,7 @@ function ctaCompSectorDisponible(){return typeof _ctaPdfUsaManual==='function'&&
 function ctaUpdateCompSector(){
   var container=document.getElementById('cta-comp-sector');if(!container)return;
   var enabled=ctaCompSectorDisponible();container.style.display=enabled?'flex':'none';
+  var planner=document.getElementById('cta-organizar-vuelos');if(planner)planner.hidden=!enabled||_ctaCompSector!=='RAMPA';
   container.querySelectorAll('[data-comp-sector]').forEach(function(b){var active=b.dataset.compSector===_ctaCompSector;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
 }
 function ctaSetCompSector(sector){
@@ -18805,6 +18807,8 @@ body:has(#login-screen[style*="display: flex"]) #bottom-nav{
 })();
 </script>
 <script src="cta-pdf-20270101-v1/cta-published-roster-v16.js?v=16"></script>
+<link rel="stylesheet" href="cta-flight-planner/organizador-vuelos-v1.css?v=1">
+<script src="cta-flight-planner/organizador-vuelos-v1.js?v=1"></script>
 </body>
 </html>
 
