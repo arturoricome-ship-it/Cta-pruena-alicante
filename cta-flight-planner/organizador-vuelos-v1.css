@@ -1,0 +1,47 @@
+#cta-comp-sector #cta-organizar-vuelos{flex:1.55!important;color:#79e3d3!important;background:rgba(45,212,191,.13)!important;border-color:rgba(45,212,191,.45)!important}
+#cta-comp-sector #cta-organizar-vuelos[hidden]{display:none!important}
+#cta-flight-planner{box-sizing:border-box;width:min(940px,calc(100% - 20px));max-width:940px;max-height:calc(100dvh - 28px);padding:0;border:1px solid #354565;border-radius:17px;background:#111b31;color:#f1f5f9;font-family:Outfit,system-ui,sans-serif;overflow:hidden}
+#cta-flight-planner[open]{display:flex;flex-direction:column}
+#cta-flight-planner::backdrop{background:rgba(0,0,0,.68)}
+#cta-flight-planner *{box-sizing:border-box}
+#cta-flight-planner button,#cta-flight-planner select,#cta-flight-planner input[type=time]{font:inherit;border:1px solid #465574;border-radius:8px;background:#202e48;color:#e5e7eb;padding:7px 10px;cursor:pointer}
+#cta-flight-planner button:hover{border-color:#5eead4}
+#cta-flight-planner .cf-head{display:flex;align-items:center;justify-content:space-between;padding:15px 16px 10px;background:linear-gradient(110deg,#172844,#132036);flex:0 0 auto}
+#cta-flight-planner .cf-head small{font-size:10px;color:#67e8d2;letter-spacing:1.5px;font-weight:700}
+#cta-flight-planner h2{margin:2px 0 0;font-size:23px}
+#cta-flight-planner .cf-toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid #34425b;flex:0 0 auto}
+#cta-flight-planner .cf-date{flex:1;min-width:120px;font-size:12px;color:#cbd5e1}
+#cta-flight-planner .cf-refresh{background:#12574f;color:#a7f3d0;border-color:#26968a;font-weight:700}
+#cta-flight-planner .cf-content{overflow:auto;overscroll-behavior:contain;min-height:0;padding:12px 12px 22px}
+#cta-flight-planner .cf-note{font-size:12px;line-height:1.5;background:#1a2841;color:#c3d0e6;padding:10px 12px;border-radius:9px;margin-bottom:10px}
+#cta-flight-planner .cf-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:9px 0}
+#cta-flight-planner .cf-kpis>div{background:#20304a;border:1px solid #3c4d6c;border-radius:10px;padding:10px;min-width:0}
+#cta-flight-planner .cf-kpis small,#cta-flight-planner .cf-slots small{display:block;color:#aab8cd;font-size:11px}
+#cta-flight-planner .cf-kpis b{display:block;font-size:clamp(16px,3vw,24px);margin-top:4px}
+#cta-flight-planner .cf-ok{color:#5eead4}#cta-flight-planner .cf-bad{color:#fca5a5}#cta-flight-planner .cf-warn{color:#fbbf24}
+#cta-flight-planner .cf-options{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin:8px 0}
+#cta-flight-planner input[type=checkbox]{accent-color:#2dd4bf}
+#cta-flight-planner .cf-detail{background:#1b2944;border:1px solid #384864;border-radius:9px;padding:10px;margin-bottom:9px;font-size:12px}
+#cta-flight-planner summary{cursor:pointer;color:#a8e9df;font-weight:600;line-height:1.4}
+#cta-flight-planner .cf-driver-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;max-height:190px;overflow:auto;margin-top:8px}
+#cta-flight-planner .cf-driver-list label{font-size:11px}
+#cta-flight-planner .cf-extra{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:9px 0;border-bottom:1px solid #354560}#cta-flight-planner .cf-extra small{grid-column:1/-1;color:#aab8ce}#cta-flight-planner .cf-extra span{color:#fbbf24}
+#cta-flight-planner .cf-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#cta-flight-planner .cf-flight{min-width:0;border:1px solid #394b67;border-radius:12px;background:#192641;padding:12px}
+#cta-flight-planner .cf-flight header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#cta-flight-planner .cf-flight header b{font-size:17px;color:#f9fafb}
+#cta-flight-planner .cf-flight header small{display:block;color:#aab8ce;font-size:12px}
+#cta-flight-planner .cf-flight header strong{font-size:12px;white-space:nowrap}
+#cta-flight-planner .cf-window{margin:9px 0;color:#e1e9fa;font-weight:600;font-size:15px}
+#cta-flight-planner .cf-window span{display:block;font-size:10px;color:#f6cb82;font-weight:400}
+#cta-flight-planner .cf-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#cta-flight-planner .cf-slots>div{background:#111c32;border-radius:7px;min-height:58px;padding:8px;overflow-wrap:anywhere}
+#cta-flight-planner .cf-slots b{display:block;font-size:12px;margin:3px 0;color:#eff6ff}#cta-flight-planner .cf-slots .cf-bad{color:#fca5a5}
+#cta-flight-planner .cf-slots span{font-size:11px;color:#a3b2ca}#cta-flight-planner .cf-slots em{font-style:normal;color:#fbbf24;font-weight:700}
+#cta-flight-planner .cf-flight p{font-size:12px;margin:8px 0}
+#cta-flight-planner .cf-flight details{font-size:11px;margin-top:10px}
+#cta-flight-planner .cf-field,#cta-flight-planner .cf-edit label{display:flex;flex-direction:column;gap:3px;margin-top:7px;color:#b8c5d9}
+#cta-flight-planner select{max-width:100%;width:100%;font-size:12px}
+#cta-flight-planner .cf-edit{display:flex;flex-wrap:wrap;align-items:end;gap:6px;margin-bottom:6px}
+#cta-flight-planner input[type=time]{width:105px;color-scheme:dark;font-size:12px}
+@media(max-width:670px){#cta-flight-planner .cf-cards{grid-template-columns:1fr}#cta-flight-planner .cf-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}#cta-flight-planner .cf-head{padding:10px 12px}#cta-flight-planner .cf-content{padding:8px 9px 18px}}
